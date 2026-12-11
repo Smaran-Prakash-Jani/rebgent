@@ -1,0 +1,45 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  # Windows, macOS and Ubuntu, on GitHub's own machines.
+  os:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm run check
+        shell: bash
+      - run: npm test
+
+  # Other Linux families: no systemd inside a container, and Alpine has no bash, so these
+  # exercise the watchdog memory cap and the plain-sh fallback.
+  distros:
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['alpine:latest', 'fedora:latest', 'archlinux:latest', 'opensuse/tumbleweed:latest', 'debian:stable']
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    steps:
+      - name: Install Node.js and git
+        run: |
+          if command -v apk >/dev/null; then apk add --no-cache nodejs npm git
+          elif command -v dnf >/dev/null; then dnf install -y nodejs npm git procps-ng
+          elif command -v pacman >/dev/null; then pacman -Syu --noconfirm nodejs npm git procps-ng
+          elif command -v zypper >/dev/null; then zypper -n install nodejs npm git procps tar gzip
+          elif command -v apt-get >/dev/null; then apt-get update && apt-get install -y nodejs npm git procps
+          fi
+          node --version
+      - uses: actions/checkout@v4
+      - run: npm test

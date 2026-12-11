@@ -1,0 +1,7 @@
+{"type":"thread.started","thread_id":"01a2618c-a66d-7df3-be37-f6dca1f2d648"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll create `hello.txt` containing `ok`.\n"}}
+{"type":"item.started","item":{"id":"item_1","type":"file_change","changes":[{"path":"/tmp/rebgent-probe/repo/hello.txt","kind":"add"}],"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_1","type":"file_change","changes":[{"path":"/tmp/rebgent-probe/repo/hello.txt","kind":"add"}],"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_2","type":"agent_message","text":"done"}}
+{"type":"turn.completed","usage":{"input_tokens":43811,"cached_input_tokens":24576,"cache_write_input_tokens":0,"output_tokens":78,"reasoning_output_tokens":0}}

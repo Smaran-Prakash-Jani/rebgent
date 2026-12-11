@@ -1,0 +1,67 @@
+# Rebgent
+
+Claude Code, Codex, Gemini (Antigravity), your local Ollama models and API models (DeepSeek,
+Qwen, Grok, OpenRouter) working on one project **at the same time**, or thinking through one
+question together in a paced council.
+
+How it works, step by step: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md)
+
+![A build: Claude and Codex work at the same time, then Rebgent merges their branches and runs the tests](docs/screenshots/build.png)
+
+Every agent is a track on one shared clock. Bars are stretches of work, thin marks are tool
+calls, solid marks are file edits. The harness's own steps (setup, merge, tests) are drawn
+across all tracks.
+
+| Council | Team memory |
+| --- | --- |
+| ![A council: blind round, discussion round, one shared answer and each member's sign-off](docs/screenshots/council.png) | ![The Memory view: a project note with the lessons the agents saved](docs/screenshots/memory.png) |
+| Everyone answers alone first, then reads the others and replies in rounds of equal length. One member writes the answer; everyone says whether it represents them. | Rebgent's own notes app over a folder of Markdown notes. Agents read it before they start and write lessons back when they finish. |
+
+## The app
+
+```bash
+git clone https://github.com/Smaran-Prakash-Jani/rebgent
+cd rebgent
+npm install   # once
+npm start     # opens the Rebgent window
+```
+
+Views: **Build** (everyone builds at once), **Council** (everyone's opinion, paced), **Memory**
+(Rebgent's own notes app over the shared vault, with links, backlinks and a graph), **Agents**
+(live test, context windows, usage limits, API keys) and **Guide**. While something runs, every
+agent is a track on one shared clock, and the harness's steps are drawn across all of them.
+
+## Use it from the terminal
+
+```bash
+git clone https://github.com/Smaran-Prakash-Jani/rebgent
+cd rebgent
+
+# 1. Is everything connected? (live test of every agent at once)
+node engine/cli.cjs doctor
+
+# 2. Build: each agent gets its own part, all at once, then the parts are merged and tested
+node engine/cli.cjs run --repo ~/my-app \
+  --task claude="build the API" --task codex="build the UI" \
+  --task gemini="write the tests" --task local="write the README"
+
+# 3. Think: everyone's opinion, blind first, then discussion, summary and sign-off
+node engine/cli.cjs council "Postgres or SQLite for this app?" --members claude,codex,gemini,local
+
+# 4. More models: add a key (typing is hidden), then use them like any other agent
+node engine/cli.cjs key set deepseek
+node engine/cli.cjs council "…" --members claude,codex,gemini,local,deepseek
+
+# 5. Team memory: the shared vault every agent reads before it starts
+node engine/cli.cjs vault
+```
+
+Options: `--model local=qwen3:8b` · `--ctx local=32768` · `--rounds 2` · `--words 250` ·
+`--moderator claude` · `--memory 2G` · `--no-vault`
+
+## Needs
+
+Linux (any distro), Windows or macOS · Node 20+ · git · and whichever agents you want:
+`claude`, `codex`, `agy`, Ollama. `npm test` runs the tests (CI runs them on all three systems).
+
+On Windows use `node engine\cli.cjs …` the same way (PowerShell or cmd).

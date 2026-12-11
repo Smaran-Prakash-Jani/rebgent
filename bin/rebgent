@@ -1,0 +1,20 @@
+#!/bin/sh
+# Opens the Rebgent window. On Linux with systemd it runs as its own memory-capped
+# service, so a crash or memory spike can never take the rest of the desktop with it.
+DIR="$(cd "$(dirname "$0")/.." && pwd)"
+ELECTRON="$DIR/node_modules/.bin/electron"
+if [ ! -x "$ELECTRON" ]; then
+  echo "Rebgent: run 'npm install' in $DIR first." >&2
+  exit 1
+fi
+if command -v systemd-run >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1; then
+  if systemctl --user is-active --quiet rebgent-ui; then
+    exec "$ELECTRON" "$DIR"   # already open: this brings the window to the front
+  fi
+  exec systemd-run --user --collect --quiet --unit=rebgent-ui -p MemoryMax=4G \
+    --working-directory="$DIR" \
+    -E DISPLAY -E WAYLAND_DISPLAY -E XAUTHORITY -E DBUS_SESSION_BUS_ADDRESS -E PATH -E HOME \
+    -E XDG_DATA_HOME -E XDG_CONFIG_HOME -E XDG_RUNTIME_DIR -E XDG_CURRENT_DESKTOP -E LANG \
+    "$ELECTRON" "$DIR"
+fi
+exec "$ELECTRON" "$DIR"

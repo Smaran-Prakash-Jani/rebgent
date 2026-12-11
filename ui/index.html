@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'" />
+    <title>Rebgent</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app" id="app">
+      <header class="titlebar">
+        <div class="mark" aria-label="Rebgent">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <rect x="3" y="4" width="15" height="2.6" rx="1.3" fill="var(--a-claude)" />
+            <rect x="7.5" y="8.6" width="10.5" height="2.6" rx="1.3" fill="var(--a-codex)" />
+            <rect x="5" y="13.2" width="13" height="2.6" rx="1.3" fill="var(--a-gemini)" />
+            <rect x="9.5" y="17.8" width="8.5" height="2.6" rx="1.3" fill="var(--a-local)" />
+            <rect x="19.4" y="3" width="1.8" height="18" rx="0.9" fill="var(--chalk)" />
+          </svg>
+          <span>Rebgent</span>
+        </div>
+        <button class="project-picker" id="project-picker" title="Choose the project the agents work on">
+          <span class="pp-name" id="pp-name">Choose a project</span>
+          <span class="pp-path" id="pp-path"></span>
+        </button>
+        <div class="titlebar-fill"></div>
+        <div class="live-pill hidden" id="live-pill"></div>
+        <div class="win-controls">
+          <button data-win="minimize" title="Minimize" aria-label="Minimize"><svg viewBox="0 0 12 12"><path d="M2 6h8" /></svg></button>
+          <button data-win="maximize" title="Maximize" aria-label="Maximize"><svg viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7" rx="1" /></svg></button>
+          <button data-win="close" title="Close" aria-label="Close" class="close"><svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6" /></svg></button>
+        </div>
+      </header>
+
+      <nav class="rail" id="rail" aria-label="Views">
+        <button data-view="build" class="active"><span class="ri" data-icon="build"></span>Build<kbd>1</kbd></button>
+        <button data-view="council"><span class="ri" data-icon="council"></span>Council<kbd>2</kbd></button>
+        <button data-view="memory"><span class="ri" data-icon="memory"></span>Memory<kbd>3</kbd></button>
+        <button data-view="agents"><span class="ri" data-icon="agents"></span>Agents<kbd>4</kbd></button>
+        <button data-view="guide"><span class="ri" data-icon="guide"></span>Guide<kbd>5</kbd></button>
+        <div class="rail-recent">
+          <h4>Recent sessions</h4>
+          <ol id="recent"></ol>
+        </div>
+      </nav>
+
+      <main class="views">
+        <section class="view" data-view="build" id="view-build"></section>
+        <section class="view hidden" data-view="council" id="view-council"></section>
+        <section class="view hidden" data-view="memory" id="view-memory"></section>
+        <section class="view hidden" data-view="agents" id="view-agents"></section>
+        <section class="view hidden" data-view="guide" id="view-guide"></section>
+      </main>
+
+      <footer class="statusbar" id="statusbar"></footer>
+    </div>
+    <div class="toast hidden" id="toast" role="status"></div>
+    <script src="util.js"></script>
+    <script src="markdown.js"></script>
+    <script src="graph.js"></script>
+    <script src="timeline.js"></script>
+    <script src="notes.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
