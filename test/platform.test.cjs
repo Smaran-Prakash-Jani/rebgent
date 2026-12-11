@@ -93,12 +93,19 @@ test('platform: stop() ends the agent AND the processes it started', { skip: P.I
   h.stop();
   await new Promise((r) => h.child.on('close', r));
   await new Promise((r) => setTimeout(r, 300));
-  let alive = true;
-  try {
-    process.kill(grandchild, 0);
-  } catch {
-    alive = false;
-  }
   fs.rmSync(marker, { force: true });
+  // A killed process can stay a zombie when nothing reaps it (PID 1 in many containers): it is not running.
+  const alive = (() => {
+    try {
+      process.kill(grandchild, 0);
+    } catch {
+      return false;
+    }
+    try {
+      return fs.readFileSync(`/proc/${grandchild}/stat`, 'utf8').split(') ').pop()[0] !== 'Z';
+    } catch {
+      return !fs.existsSync('/proc/self');
+    }
+  })();
   assert.equal(alive, false, 'background child was left running');
 });

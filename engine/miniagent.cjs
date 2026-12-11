@@ -56,14 +56,18 @@ function inside(root, p) {
   const rel = path.relative(root, abs);
   if (rel.startsWith('..') || path.isAbsolute(rel)) throw new Error(`path is outside the project: ${p}`);
   // Follow symlinks for paths that exist, so a link cannot point out of the project.
+  // A new file's folders may not exist yet: resolve the nearest folder that does, then add the rest.
+  // (Comparing an unresolved path with the resolved root breaks where temp folders are links, as on macOS.)
   let real = abs;
-  try {
-    real = fs.realpathSync(abs);
-  } catch {
+  for (let base = abs, rest = ''; ; ) {
     try {
-      real = path.join(fs.realpathSync(path.dirname(abs)), path.basename(abs));
+      real = path.join(fs.realpathSync(base), rest);
+      break;
     } catch {
-      /* parent does not exist yet; write_file creates it */
+      const up = path.dirname(base);
+      if (up === base) break;
+      rest = path.join(path.basename(base), rest);
+      base = up;
     }
   }
   const rootReal = fs.realpathSync(root);
