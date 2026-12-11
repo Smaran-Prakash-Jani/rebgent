@@ -26,7 +26,7 @@ npm install   # once
 npm start     # opens the Rebgent window
 ```
 
-Views: **Build** (everyone builds at once), **Council** (everyone's opinion, paced), **Memory**
+Views: **Build** (everyone builds at once, then cross-reviews each other's branches before the merge), **Council** (everyone's opinion, paced), **Memory**
 (Rebgent's own notes app over the shared vault, with links, backlinks and a graph), **Agents**
 (live test, context windows, usage limits, API keys) and **Guide**. While something runs, every
 agent is a track on one shared clock, and the harness's steps are drawn across all of them.
@@ -40,7 +40,8 @@ cd rebgent
 # 1. Is everything connected? (live test of every agent at once)
 node engine/cli.cjs doctor
 
-# 2. Build: each agent gets its own part, all at once, then the parts are merged and tested
+# 2. Build: each agent gets its own part, all at once; then they review each other's
+#    branches, fix what was found, and the parts are merged and tested
 node engine/cli.cjs run --repo ~/my-app \
   --task claude="build the API" --task codex="build the UI" \
   --task gemini="write the tests" --task local="write the README"
@@ -57,7 +58,7 @@ node engine/cli.cjs vault
 ```
 
 Options: `--model local=qwen3:8b` · `--ctx local=32768` · `--rounds 2` · `--words 250` ·
-`--moderator claude` · `--memory 2G` · `--no-vault`
+`--moderator claude` · `--memory 2G` · `--no-vault` · `--no-review`
 
 ## Needs
 

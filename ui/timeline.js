@@ -7,10 +7,10 @@
    - the "now" line moves while something runs */
 
 const PHASES = {
-  work: { workspace: 'Setup', start: 'Agents working', merge: 'Merge', test: 'Tests' },
+  work: { workspace: 'Setup', start: 'Agents working', review: 'Cross-review', fix: 'Fixes', merge: 'Merge', test: 'Tests' },
   council: { council: 'Setup', summary: 'Summary', signoff: 'Sign-off', revise: 'Revision' },
 };
-const MARKER_STEPS = new Set(['memory', 'memory-saved', 'conflict', 'merged', 'tested', 'signed', 'best', 'retry', 'error']);
+const MARKER_STEPS = new Set(['memory', 'memory-saved', 'conflict', 'merged', 'tested', 'signed', 'best', 'retry', 'error', 'branch-tests', 'reviewed', 'fixed', 'review-done']);
 
 class Multitrack {
   constructor(root, { onSelect } = {}) {
@@ -93,11 +93,13 @@ class Multitrack {
     const ts = e.ts || Date.now();
     switch (e.kind) {
       case 'start': {
-        const seg = { start: ts, end: null, ok: null, stage: e.stage, el: h('div', { class: 'mt-seg running' }) };
+        const review = this.kind === 'work' && (e.stage === 'review' || e.stage === 'fix');
+        const seg = { start: ts, end: null, ok: null, stage: e.stage, el: h('div', { class: `mt-seg running${review ? ` st-${e.stage}` : ''}`, title: e.stage === 'review' ? 'Reviewing another branch (read-only)' : e.stage === 'fix' ? 'Fixing review findings' : null }) };
         L.lane.append(seg.el);
         L.segs.push(seg);
         if (e.model) L.el.model.textContent = e.model;
-        this.setState(L, 'working', 'Starting');
+        L.stage = review ? e.stage : null;
+        this.setState(L, 'working', e.stage === 'review' && review ? 'Reviewing' : e.stage === 'fix' && review ? 'Fixing findings' : 'Starting');
         break;
       }
       case 'text':
@@ -105,7 +107,7 @@ class Multitrack {
           L.lastText = ts;
           this.tick(L, ts, 'text', short(e.text, 160));
         }
-        if (L.state === 'working') this.setState(L, 'working', 'Writing');
+        if (L.state === 'working') this.setState(L, 'working', L.stage === 'review' ? 'Reviewing' : L.stage === 'fix' ? 'Fixing findings' : 'Writing');
         break;
       case 'tool':
         this.tick(L, ts, 'tool', `${e.tool}${e.detail ? ': ' + e.detail : ''}`);
@@ -137,7 +139,7 @@ class Multitrack {
           seg.el.classList.add(e.ok ? 'ok' : 'failed');
         }
         if (this.kind === 'council') this.setState(L, e.ok ? 'answered' : 'failed', e.ok ? 'Answered, waiting for the others' : 'Could not answer');
-        else this.setState(L, e.ok ? 'done' : 'failed', e.ok ? 'Finished' : 'Failed');
+        else this.setState(L, e.ok ? 'done' : 'failed', !e.ok ? 'Failed' : L.stage === 'review' ? 'Review sent' : L.stage === 'fix' ? 'Fixes done' : 'Finished');
         break;
       }
       default:

@@ -108,6 +108,9 @@ function onFinished(f) {
   const done = active;
   active = null;
   done.panel.finish(f.result, Date.now());
+  // the Start buttons were drawn disabled while this ran
+  renderBuildCompose();
+  renderCouncilCompose();
   paintLivePill();
   refreshRecent();
   paintStatus();
@@ -152,6 +155,7 @@ class SessionPanel {
     this.harness = [];
     this.streams = Object.fromEntries(members.map((id) => [id, []]));
     this.stages = [];
+    this.review = null;
     this.result = null;
     this.tab = 'harness';
     this.follow = true;
@@ -186,12 +190,17 @@ class SessionPanel {
     this.mt.event(e);
     if (e.agent === 'rebgent') {
       this.harness.push(e);
+      if (this.kind === 'work') this.reviewEvent(e);
       if (e.step === 'round') this.phase = (e.text.match(/^Round \d+ of \d+/) || [''])[0];
-      else if (['summary', 'signoff', 'revise', 'merge', 'test', 'start', 'workspace'].includes(e.step)) this.phase = { summary: 'Summary', signoff: 'Sign-off', revise: 'Revision', merge: 'Merging', test: 'Testing', start: 'Agents working', workspace: 'Setting up' }[e.step];
+      else if (['summary', 'signoff', 'revise', 'merge', 'test', 'start', 'workspace', 'review', 'fix'].includes(e.step)) this.phase = { summary: 'Summary', signoff: 'Sign-off', revise: 'Revision', merge: 'Merging', test: 'Testing', start: 'Agents working', workspace: 'Setting up', review: 'Cross-review', fix: 'Fixing findings' }[e.step];
       if (this.tab === 'harness') this.schedule();
       return;
     }
     if (this.kind === 'council' && e.stage) this.stageEvent(e);
+    if (this.kind === 'work' && e.stage === 'review' && e.kind === 'start') {
+      const p = this.review?.pairs.find((x) => x.author === e.about && x.reviewer === e.agent);
+      if (p && p.status === 'waiting') (p.status = 'reviewing'), this.tab === 'review' && this.schedule();
+    }
     const s = this.streams[e.agent];
     if (!s) return;
     if (e.kind === 'text') {
@@ -202,7 +211,7 @@ class SessionPanel {
     else if (e.kind === 'file') s.push({ type: 'file', files: e.files });
     else if (e.kind === 'error') s.push({ type: 'error', text: e.text });
     else if (e.kind === 'done') s.push({ type: 'done', ok: e.ok, summary: e.summary, stage: e.stage });
-    else if (e.kind === 'start') s.push({ type: 'start', model: e.model, stage: e.stage });
+    else if (e.kind === 'start') s.push({ type: 'start', model: e.model, stage: e.stage, about: e.about });
     if (s.length > 400) s.splice(0, s.length - 400);
     if (this.tab === `agent:${e.agent}`) this.schedule();
   }
@@ -250,6 +259,7 @@ class SessionPanel {
     const tabs = [];
     if (this.kind === 'council' && this.result?.summary) tabs.push(['answer', 'Answer']);
     tabs.push(['harness', 'Harness']);
+    if (this.kind === 'work' && this.review) tabs.push(['review', 'Review']);
     if (this.kind === 'work') for (const id of this.members) tabs.push([`agent:${id}`, AGENT_LABEL(id), id]);
     else for (const st of this.stages) tabs.push([`stage:${st.key}`, st.label]);
     this.tabsEl.replaceChildren(
@@ -285,6 +295,7 @@ class SessionPanel {
     let node;
     if (t === 'harness') node = this.paneHarness();
     else if (t === 'answer') node = this.paneAnswer();
+    else if (t === 'review') node = this.paneReview();
     else if (t.startsWith('agent:')) node = this.paneAgent(t.slice(6));
     else if (t.startsWith('stage:')) node = this.paneStage(this.stages.find((s) => s.key === t.slice(6)));
     this.paneEl.replaceChildren(node || h('p', { class: 'empty' }, 'Nothing here yet.'));
@@ -308,14 +319,109 @@ class SessionPanel {
     if (!s.length) return h('p', { class: 'empty' }, this.live ? `${AGENT_LABEL(id)} has not started yet.` : `Nothing was recorded for ${AGENT_LABEL(id)}.`);
     const out = [];
     for (const it of s) {
-      if (it.type === 'start') out.push(h('div', { class: 'st-start' }, `Started${it.model ? ` with ${it.model}` : ''}`));
+      if (it.type === 'start')
+        out.push(
+          h(
+            'div',
+            { class: `st-start${it.stage ? ' st-stage' : ''}` },
+            it.stage === 'review' ? `Reviewing ${AGENT_LABEL(it.about)}'s branch (read-only)` : it.stage === 'fix' ? `Fixing what ${AGENT_LABEL(it.about)} found` : `Started${it.model ? ` with ${it.model}` : ''}`,
+          ),
+        );
       else if (it.type === 'text') out.push(h('div', { class: 'st-text' }, it.text.trim()));
       else if (it.type === 'tool') out.push(h('div', { class: 'st-tool' }, h('span', { class: 'k' }, it.tool), h('span', { class: 'v' }, it.detail || '')));
       else if (it.type === 'file') out.push(h('div', { class: 'st-file' }, h('span', { class: 'k' }, 'Edited'), h('span', { class: 'v' }, it.files.map((f) => `${f.path}${f.change && f.change !== 'modified' ? ` (${f.change})` : ''}`).join(', '))));
       else if (it.type === 'error') out.push(h('div', { class: 'st-err' }, it.text));
-      else if (it.type === 'done') out.push(h('div', { class: `st-summary${it.ok ? '' : ' bad'}` }, h('h4', {}, it.ok ? 'Final summary' : 'Did not finish'), h('div', { class: 'md', html: window.renderMarkdown(it.summary || '') })));
+      else if (it.type === 'done') out.push(h('div', { class: `st-summary${it.ok ? '' : ' bad'}` }, h('h4', {}, !it.ok ? 'Did not finish' : it.stage === 'review' ? 'Review sent' : it.stage === 'fix' ? 'Answer to the review' : 'Final summary'), h('div', { class: 'md', html: window.renderMarkdown(it.summary || '') })));
     }
     return h('div', { class: 'stream', style: { '--ac': agentColor(id) } }, out);
+  }
+
+  // ---- cross-review (work mode): built from the harness steps, so live runs and replays look the same
+  reviewEvent(e) {
+    const d = e.data || {};
+    if (e.step === 'review' && d.pairs) {
+      this.review = { started: e.ts, pairs: d.pairs.map((p) => ({ ...p, status: 'waiting', findings: [] })), totals: null };
+      this.paintTabs();
+    }
+    if (!this.review) return;
+    const pair = (a) => this.review.pairs.find((p) => p.author === a);
+    if (e.step === 'branch-tests') for (const p of this.review.pairs) p.testsBefore = new RegExp(`${AGENT_LABEL(p.author)}'s pass`).test(e.text) ? { ok: true } : /FAIL/.test(e.text) ? { ok: false } : null;
+    if ((e.step === 'reviewed' || e.step === 'error') && d.author && pair(d.author)) Object.assign(pair(d.author), { status: d.error ? 'failed' : 'reviewed', findings: d.findings || [], verdict: d.verdict, ms: d.ms, error: d.error, testsBefore: d.testsBefore || pair(d.author).testsBefore });
+    if (e.step === 'fixed' && pair(d.author)) {
+      const p = pair(d.author);
+      let i = 0;
+      for (const f of p.findings) if (f.severity !== 'nit') f.response = d.responses?.[i++] || { status: 'unanswered', note: '' };
+      Object.assign(p, { status: 'fixed', fixMs: d.ms, files: d.files, testsAfter: d.testsAfter });
+    }
+    if (e.step === 'fix') for (const p of this.review.pairs) if (p.findings.some((f) => f.severity !== 'nit')) p.status = 'fixing';
+    if (e.step === 'review-done') this.review.totals = d.totals || null;
+    if (this.tab === 'review') this.schedule();
+    if (e.step === 'review-done' || e.step === 'fixed') this.paintResult();
+  }
+
+  paneReview() {
+    const rv = this.review;
+    if (!rv) return null;
+    const sevLabel = { bug: 'Bug', risk: 'Risk', nit: 'Nit' };
+    // reviewers write `code` in their findings: show it as code, everything else as plain text
+    const rich = (s) => String(s || '').split(/`([^`\n]+)`/).map((part, i) => (i % 2 ? h('code', {}, part) : part));
+    const respLabel = { fixed: 'Fixed', dismissed: 'Dismissed', unanswered: 'No answer' };
+    const statusText = (p) =>
+      ({ waiting: 'Waiting for its turn', reviewing: `${AGENT_LABEL(p.reviewer)} is reviewing`, reviewed: p.findings.some((f) => f.severity !== 'nit') ? 'Changes requested' : 'Approved', fixing: `${AGENT_LABEL(p.author)} is fixing`, fixed: 'Answered', failed: 'Review failed' })[p.status] || '';
+    const cards = rv.pairs.map((p) =>
+      h(
+        'article',
+        { class: `rv-card rv-${p.status}`, style: { '--ac': agentColor(p.reviewer), '--au': agentColor(p.author) } },
+        h(
+          'header',
+          { class: 'rv-head' },
+          h('span', { class: 'rv-who' }, h('span', { class: 'rv-dot r' }), AGENT_LABEL(p.reviewer), h('span', { class: 'rv-arrow' }, 'reviewed'), h('span', { class: 'rv-dot a' }), `${AGENT_LABEL(p.author)}'s branch`),
+          h('span', { class: 'rv-status' }, statusText(p)),
+        ),
+        h(
+          'p',
+          { class: 'rv-meta' },
+          [p.testsBefore ? `Tests ${p.testsBefore.ok ? 'passed' : 'failed'} before review` : null, p.ms ? `review took ${Math.round(p.ms / 1000)} s` : null, p.fixMs ? `fixes took ${Math.round(p.fixMs / 1000)} s` : null, p.testsAfter ? `tests ${p.testsAfter.ok ? 'pass' : 'FAIL'} after fixes` : null].filter(Boolean).join(' · ') || (this.live ? 'Running the branch\'s tests first…' : ''),
+        ),
+        p.error ? h('p', { class: 'rv-empty bad' }, `No review: ${p.error}. The branch was merged as it was.`) : null,
+        p.status !== 'waiting' && !p.error && !p.findings.length ? h('p', { class: 'rv-empty' }, 'No findings. Approved as it was.') : null,
+        p.findings.length
+          ? h(
+              'ol',
+              { class: 'rv-list' },
+              p.findings.map((f) =>
+                h(
+                  'li',
+                  { class: `rv-item sev-${f.severity}` },
+                  h('div', { class: 'rv-line' }, h('span', { class: 'rv-sev' }, sevLabel[f.severity] || f.severity), f.file ? h('code', { class: 'rv-loc' }, `${f.file}${f.line ? `:${f.line}` : ''}`) : null),
+                  h('p', { class: 'rv-problem' }, ...rich(f.problem)),
+                  f.fix ? h('p', { class: 'rv-fix' }, h('span', { class: 'k' }, 'Suggested fix'), ...rich(f.fix)) : null,
+                  f.response
+                    ? h('p', { class: `rv-resp ${f.response.status}` }, h('span', { class: 'k' }, `${respLabel[f.response.status]} by ${AGENT_LABEL(p.author)}`), ...rich(f.response.note))
+                    : f.severity === 'nit'
+                      ? h('p', { class: 'rv-resp nit' }, h('span', { class: 'k' }, 'Not sent'), 'Nits are shown here but not sent back to the author.')
+                      : null,
+                ),
+              ),
+            )
+          : null,
+      ),
+    );
+    const t = rv.totals;
+    const head = t
+      ? h(
+          'div',
+          { class: 'rv-totals' },
+          [
+            ['Found', t.findings],
+            ['Fixed', t.fixed],
+            ['Dismissed', t.dismissed],
+            ['Bugs fixed', t.bugsFixed],
+            ['Added before merge', mmss(t.ms)],
+          ].map(([k, v]) => h('div', { class: 'rv-stat' }, h('span', { class: 'v' }, String(v)), h('span', { class: 'k' }, k))),
+        )
+      : h('p', { class: 'rv-intro' }, 'Each agent reads another agent\'s change, its task and its test result, and can open the code but not change it. Bugs and risks go back to the author, who fixes them or says why not. Then Rebgent merges.');
+    return h('div', { class: 'review' }, head, cards);
   }
 
   paneStage(st) {
@@ -387,6 +493,8 @@ class SessionPanel {
       if (t) facts.push(h('span', { class: `res-fact${t.ok ? '' : ' bad'}` }, t.ok ? `Tests pass${pass ? ` (${pass} passed${fail ? `, ${fail} failed` : ''})` : ''}` : `Tests fail (exit ${t.code})`));
       else if (r.merged?.length) facts.push(h('span', { class: 'res-fact' }, 'No test command in package.json'));
       for (const c of r.conflicts || []) facts.push(h('span', { class: 'res-fact bad' }, `${AGENT_LABEL(c.agent)} conflicts in ${c.files.join(', ')}`));
+      const rt = r.review?.totals || this.review?.totals;
+      if (rt) facts.push(h('button', { class: 'res-fact link', title: 'Open the review', onclick: () => this.setTab('review') }, rt.findings ? `Review: ${rt.findings} found, ${rt.fixed} fixed${rt.dismissed ? `, ${rt.dismissed} dismissed` : ''}` : 'Review: nothing to fix'));
       if (r.mergedDir) btns.push(h('button', { class: 'btn ghost small', onclick: () => R.open(r.mergedDir) }, icon('folder', 14), 'Open merged copy'));
       if (r.memoryNote) btns.push(memoryButton(r.memoryNote));
       box.replaceChildren(h('div', { class: `res-line${r.ok ? ' ok' : ' bad'}` }, icon(r.ok ? 'check' : 'cross', 16), h('span', { class: 'res-verdict' }, verdict), ...facts, h('span', { class: 'fill' }), ...btns));
@@ -430,6 +538,7 @@ function renderBuildCompose() {
   const tasks = store.get('buildTasks', {});
   const enabled = store.get('buildEnabled', CORE);
   const mode = store.get('buildMode', 'split');
+  const review = store.get('buildReview', true);
   const ids = candidates();
 
   const lanes = ids.map((id) => {
@@ -461,9 +570,15 @@ function renderBuildCompose() {
     mode === 'same' ? same : null,
     h('div', { class: 'lane-list' }, lanes),
     h(
+      'label',
+      { class: `c-check c-review${count > 1 ? '' : ' muted'}` },
+      h('span', { class: 'switch' }, h('input', { type: 'checkbox', checked: review, onchange: (e) => (store.set('buildReview', e.target.checked), renderBuildCompose()) }), h('span')),
+      h('span', {}, h('span', { class: 'cr-t' }, 'Cross-review before merging'), h('span', { class: 'cr-d' }, count > 1 ? 'Each agent reviews another agent\'s branch. Authors fix what is found, then Rebgent merges.' : 'Needs at least two agents.')),
+    ),
+    h(
       'footer',
       { class: 'compose-foot' },
-      h('span', { class: 'cf-note' }, count ? `${count} agent${count === 1 ? '' : 's'} will start together` : 'Switch on at least one agent'),
+      h('span', { class: 'cf-note' }, count ? `${count} agent${count === 1 ? '' : 's'} will start together${review && count > 1 ? ', then review each other' : ''}` : 'Switch on at least one agent'),
       h('button', { class: 'btn primary', disabled: !!active, onclick: startBuild }, icon('play', 14), 'Start build'),
     ),
   );
@@ -517,10 +632,11 @@ async function startBuild() {
   if (ids.includes('local') && store.get('localModel', null)) models.local = store.get('localModel');
   const name = project.split(/[\\/]/).filter(Boolean).pop();
   active = { kind: 'work', session: null, panel: panels.work };
-  panels.work.begin({ members: ids, title: `Building ${name}`, sub: `${ids.length} agents, ${mode === 'same' ? 'all on the same task' : 'each on its own part'}`, t0: Date.now(), live: true });
+  const review = store.get('buildReview', true) && ids.length > 1;
+  panels.work.begin({ members: ids, title: `Building ${name}`, sub: `${ids.length} agents, ${mode === 'same' ? 'all on the same task' : 'each on its own part'}${review ? ', cross-review' : ''}`, t0: Date.now(), live: true });
   renderCouncilCompose();
   try {
-    active.session = await R.startWork({ repo: project, tasks, mode, models });
+    active.session = await R.startWork({ repo: project, tasks, mode, models, review });
   } catch (err) {
     panels.work.finish({ error: errText(err) }, Date.now());
     active = null;

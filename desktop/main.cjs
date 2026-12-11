@@ -181,7 +181,7 @@ function track(kind, handle) {
 }
 
 ipcMain.handle('work:start', (_e, o) => {
-  const handle = startWork({ repo: o.repo, tasks: o.tasks, mode: o.mode, models: o.models || {}, numCtx: o.numCtx || {}, memory: o.memory || '2G' });
+  const handle = startWork({ repo: o.repo, tasks: o.tasks, mode: o.mode, models: o.models || {}, numCtx: o.numCtx || {}, memory: o.memory || '2G', review: o.review !== false });
   return track('work', handle);
 });
 

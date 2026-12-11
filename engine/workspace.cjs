@@ -48,11 +48,11 @@ function createRun(repoPath, agentIds) {
 }
 
 /** Commit whatever the agent left in its worktree; returns the change summary. */
-function collect(run, agent) {
+function collect(run, agent, message) {
   const { path: wt, branch } = run.worktrees[agent];
   git(wt, ['add', '-A']);
   const staged = git(wt, ['diff', '--cached', '--name-only']);
-  if (staged) git(wt, [...IDENTITY, 'commit', '--quiet', '--no-verify', '-m', `${agent}: work from Rebgent run ${run.id}`]);
+  if (staged) git(wt, [...IDENTITY, 'commit', '--quiet', '--no-verify', '-m', message || `${agent}: work from Rebgent run ${run.id}`]);
   const files = git(run.root, ['diff', '--name-status', run.base, branch]).split('\n').filter(Boolean);
   const stat = git(run.root, ['diff', '--shortstat', run.base, branch]);
   return { branch, files, stat };

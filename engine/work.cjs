@@ -14,6 +14,7 @@ const { runAgent } = require('./runner.cjs');
 const { createRun, collect, git } = require('./workspace.cjs');
 const { brief, label } = require('./brief.cjs');
 const vault = require('./vault.cjs');
+const { crossReview } = require('./review.cjs');
 
 const names = (ids) => ids.map(label).join(', ');
 
@@ -52,13 +53,15 @@ function runTests(dir, cmd) {
 }
 
 /**
- * @param o { repo, tasks: {agentId: text}, mode: 'split'|'same', models, memory, numCtx }
+ * @param o { repo, tasks: {agentId: text}, mode: 'split'|'same', models, memory, numCtx,
+ *             review (default true: agents review each other's branches before the merge) }
  */
 function startWork(o) {
   const ev = new EventEmitter();
   const harness = (step, text, data) => ev.emit('event', { agent: 'rebgent', kind: 'harness', step, text, data, ts: Date.now() });
   const ids = Object.keys(o.tasks);
   const procs = {};
+  let stopped = false;
 
   setImmediate(async () => {
     let run;
@@ -69,7 +72,7 @@ function startWork(o) {
       return ev.emit('finished', { ok: false, error: err.message });
     }
     ev.run = run;
-    fs.writeFileSync(path.join(run.dir, 'run.json'), JSON.stringify({ ...run, mode: o.mode, tasks: o.tasks, models: o.models, started: Date.now() }, null, 2));
+    fs.writeFileSync(path.join(run.dir, 'run.json'), JSON.stringify({ ...run, mode: o.mode, tasks: o.tasks, models: o.models, review: o.review !== false, started: Date.now() }, null, 2));
     const log = fs.createWriteStream(path.join(run.dir, 'events.jsonl'), { flags: 'a' });
     const forward = (e) => {
       log.write(JSON.stringify(e) + '\n');
@@ -150,6 +153,19 @@ function startWork(o) {
       ),
     );
 
+    // ---- cross-review: every branch is checked by another agent, and fixed, before the merge
+    let review = null;
+    if (o.review !== false && ids.length > 1 && !stopped) {
+      try {
+        review = await crossReview({
+          run, ids, tasks: o.tasks, state, memory, o, harness, forward, runAgent, AGENTS, procs, git, testCommand, runTests, collect,
+          isStopped: () => stopped,
+        });
+      } catch (err) {
+        harness('error', `Cross-review stopped with an error: ${err.message}. Merging without it.`);
+      }
+    }
+
     // ---- merge every branch into one, so you get a single combined result
     const mergedBranch = `rebgent/${run.id}/merged`;
     const mergedDir = path.join(run.dir, 'merged');
@@ -195,14 +211,14 @@ function startWork(o) {
     if (o.useVault !== false) {
       try {
         const labels = Object.fromEntries(ids.map((id) => [id, label(id)]));
-        const note = (memoryNote = vault.recordRun({ run, tasks: o.tasks, mode: o.mode, state, merged, conflicts, tests, mergedBranch, labels }));
+        const note = (memoryNote = vault.recordRun({ run, tasks: o.tasks, mode: o.mode, state, merged, conflicts, tests, mergedBranch, labels, review }));
         harness('memory-saved', `Saved this run to the team memory: ${note} (plus the project's run history and the lessons the agents reported).`);
       } catch (err) {
         harness('note', `Could not write to the team vault: ${err.message}`);
       }
     }
 
-    const result = { ok: ids.every((id) => state[id].done?.ok) && !conflicts.length && (!tests || tests.ok), run, state, merged, conflicts, tests, mergedBranch, mergedDir, memoryNote, finished: Date.now() };
+    const result = { ok: ids.every((id) => state[id].done?.ok) && !conflicts.length && (!tests || tests.ok), run, state, merged, conflicts, tests, mergedBranch, mergedDir, memoryNote, review, finished: Date.now() };
     try {
       const saved = { ...result, tests: tests && { ...tests, output: String(tests.output || '').slice(-4000) } };
       fs.writeFileSync(path.join(run.dir, 'result.json'), JSON.stringify(saved, null, 2));
@@ -212,9 +228,10 @@ function startWork(o) {
   });
 
   ev.stop = () => {
+    stopped = true;
     for (const p of Object.values(procs)) p.stop();
   };
   return ev;
 }
 
-module.exports = { startWork };
+module.exports = { startWork, _testCommand: testCommand, _runTests: runTests };

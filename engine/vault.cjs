@@ -220,7 +220,7 @@ function ensureProject(repoName, repoPath) {
 }
 
 /** After a build run. */
-function recordRun({ run, tasks, mode, state, merged, conflicts, tests, mergedBranch, labels }) {
+function recordRun({ run, tasks, mode, state, merged, conflicts, tests, mergedBranch, labels, review }) {
   ensure();
   const s = stamp();
   const repoName = path.basename(run.root);
@@ -252,8 +252,10 @@ function recordRun({ run, tasks, mode, state, merged, conflicts, tests, mergedBr
     if (st.done?.summary) body.push(st.done.summary.trim(), '');
     for (const l of extractLessons(st.done?.summary)) lessons.push(`- ${l} (${L(id)}, ${linkTo(rel)})`);
   }
+  if (review?.pairs?.length) body.push(...require('./review.cjs').reviewMarkdown(review, L));
   write(rel, body.join('\n'));
-  appendUnder(projRel, 'Run history', [`- ${s.date} ${linkTo(rel)}: ${ids.map(L).join(', ')} · ${ok ? 'ok' : 'problems'}`]);
+  const rv = review?.totals ? ` · review: ${review.totals.findings} found, ${review.totals.fixed} fixed` : '';
+  appendUnder(projRel, 'Run history', [`- ${s.date} ${linkTo(rel)}: ${ids.map(L).join(', ')} · ${ok ? 'ok' : 'problems'}${rv}`]);
   if (lessons.length) appendUnder(projRel, 'Lessons', lessons);
   for (const id of ids) touchAgent(id, L(id), `- ${s.date} ${linkTo(rel)} (${state[id]?.done?.ok ? 'ok' : 'failed'})`);
   touchHome(`- ${s.date} ${s.time} · run on ${linkTo(projRel)} · ${linkTo(rel)}`);

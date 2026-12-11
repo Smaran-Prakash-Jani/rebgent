@@ -46,7 +46,7 @@ function usage(msg) {
       '  rebgent vault [list | show <note> | path]   the team memory every agent shares',
       '',
       `Agents: ${Object.keys(AGENTS).join(', ')}`,
-      'Options: --model <agent>=<model>  --ctx <agent>=<tokens> (local models)  --memory <cap per agent, default 2G>  --no-vault (skip the team memory)',
+      'Options: --model <agent>=<model>  --ctx <agent>=<tokens> (local models)  --memory <cap per agent, default 2G>  --no-vault (skip the team memory)  --no-review (merge without cross-review)',
     ].join('\n'),
   );
   process.exit(2);
@@ -77,6 +77,7 @@ function parseArgs(argv) {
     else if (a === '--revisions') o.revisions = Number(next());
     else if (a === '--quick') o.quick = true;
     else if (a === '--no-vault') o.noVault = true;
+    else if (a === '--no-review') o.noReview = true;
     else if (a === '-h' || a === '--help') usage();
     else if (a.startsWith('--')) usage(`unknown option ${a}`);
     else o.positional.push(a);
@@ -216,7 +217,7 @@ function cmdRun(o) {
   if (memoryCapMode() === 'off') console.log(red('note: memory caps are off (REBGENT_MEMORY_CAP=off)'));
   showPreLimits(ids, pr.print);
 
-  const w = startWork({ repo: o.repo, tasks: o.tasks, mode, models: o.models, numCtx: o.numCtx, memory: o.memory, useVault: !o.noVault });
+  const w = startWork({ repo: o.repo, tasks: o.tasks, mode, models: o.models, numCtx: o.numCtx, memory: o.memory, useVault: !o.noVault, review: !o.noReview });
   w.on('event', pr.print);
   let stopping = false;
   process.on('SIGINT', () => {
@@ -238,6 +239,7 @@ function cmdRun(o) {
       if (s.done?.summary) console.log(pr.indent + dim(s.done.summary.trim().split('\n').slice(0, 6).join('\n' + pr.indent)));
     }
     console.log('');
+    if (r.review?.totals) console.log(require('./review.cjs').totalsLine(r.review.totals));
     if (r.merged.length) console.log(`Combined result: branch ${bold(r.mergedBranch)} (${r.merged.map(label).join(' + ')})${r.tests ? (r.tests.ok ? ' · tests pass' : red(' · tests FAIL')) : ''}`);
     for (const c of r.conflicts) console.log(red(`Conflict: ${label(c.agent)}'s branch (${c.files.join(', ')}) still needs merging by hand.`));
     console.log(dim(`Look at it:  git -C ${r.run.root} log --oneline ${r.mergedBranch}`));

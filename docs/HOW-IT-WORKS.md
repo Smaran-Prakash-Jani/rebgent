@@ -58,9 +58,11 @@ Rebgent ──► memory cap ──► agent program ──► JSON lines ──
       Claude     Codex     Gemini     Local    …   (each in its own copy, own branch, own memory cap)
         └──────────┴──────────┴──────────┴──────────┘
                      │ 4. each agent's work is committed to its branch as it finishes
-                     │ 5. all branches are merged into  rebgent/<run>/merged
+                     │ 5. cross-review: each branch is reviewed by another agent, and its
+                     │    author fixes what was found (see below)
+                     │ 6. all branches are merged into  rebgent/<run>/merged
                      │    (a branch that conflicts is set aside and reported, not forced in)
-                     ▼ 6. the project's tests run on the merged result
+                     ▼ 7. the project's tests run on the merged result
                   result
 ```
 
@@ -70,6 +72,33 @@ Rebgent ──► memory cap ──► agent program ──► JSON lines ──
 - Agents start from your **last commit**. Uncommitted changes are not in their copies (Rebgent warns you).
 - If your repo has `node_modules`, it is linked into each copy so tests can run. An agent that runs
   `npm install` therefore installs into your real `node_modules`.
+
+### Cross-review: a second agent checks every branch before the merge
+
+A branch can merge cleanly and still be wrong, or break something another agent relies on. So
+before the merge, every agent's branch is reviewed by a different agent (on by default with two or
+more agents; switch it off in the Build form or with `--no-review`).
+
+1. **Branch tests.** Rebgent runs the project's tests on each branch on its own.
+2. **Review.** Reviewers are paired in a ring (Codex reviews Claude, Claude reviews Codex; with
+   three, A reviews B, B reviews C, C reviews A). The reviewer gets the author's task, what the
+   others were doing, the change (`git diff`) and that branch's test result. It runs **read-only
+   inside the author's copy**, so it can open any file for context but change nothing.
+   It replies with at most 6 findings, each tied to a file and line: `bug` (wrong now), `risk`
+   (likely to break soon) or `nit` (optional). An empty list is a good result. If the reply has
+   no findings block, Rebgent asks once more.
+3. **Fixes.** Bugs and risks go back to the author, in its own copy with write access. For each
+   finding it either fixes it or leaves the code and says why the finding is wrong, ending with
+   `1. FIXED: …` / `2. DISMISSED: …` lines. Nits are shown to you but not sent back.
+4. **Commit and re-test.** Rebgent commits the fixes as a separate commit on the author's branch
+   (`claude: fixes from codex's review…`) and runs that branch's tests again.
+5. **Measure.** Every run records what the review cost and caught: findings by severity, fixed,
+   dismissed, unanswered, bugs fixed, branches whose tests went from failing to passing (or the
+   other way), and the time added before the merge. You see it in the **Review** tab, in the
+   result line, in `result.json` (`review`) and in the run's note in the vault (`## Cross-review`).
+
+If a review fails or times out, that branch is merged without it and the log says so. Stopping a
+build also stops the review.
 
 ## Council mode: everyone's opinion, properly paced
 
@@ -162,11 +191,13 @@ The notes are ordinary Markdown files, so any editor can open them too.
 `npm start` (or **Rebgent** in the app menu) opens the window:
 - **Build** and **Council**: fill in the form, start, and watch the **multitrack**. Every agent is a
   track on one shared clock; a bar is a stretch of work, thin marks are tool calls, solid marks are
-  file edits, dots are messages. The harness draws its phases as bands (Setup, Agents working, Merge,
-  Tests, or Round 1, Round 2, Summary, Sign-off) and its other steps as thin lines. In a council you
+  file edits, dots are messages. The harness draws its phases as bands (Setup, Agents working,
+  Cross-review, Fixes, Merge, Tests, or Round 1, Round 2, Summary, Sign-off) and its other steps as thin lines. In a council you
   can see the pacing: every round starts together, and fast members wait for the slowest one.
   Below the timeline: the harness log, each agent's live output, each round's answers side by side,
-  and the final answer with every member's sign-off. **Compact** gives the panes below more room.
+  and the final answer with every member's sign-off. After a build with cross-review, the
+  **Review** tab shows each reviewer's findings (file:line, severity, suggested fix) next to the
+  author's answer, plus the totals. **Compact** gives the panes below more room.
 - **Recent sessions** (left) reopens any past build or council as its full timeline.
 - **Memory**: the notes app above.
 - **Agents**: installed, signed in, context window, 5-hour and weekly use, reply time, the live test,
@@ -244,6 +275,6 @@ everything in one folder instead (for a portable install).
 ## Not built yet
 
 - **Team board:** live messages between agents while they work, plus a shared API contract and file claims.
-- **Conflict fixing:** an agent resolves a merge conflict instead of leaving it for you.
-- **Cross-review:** each agent reviews another's branch before the merge.
+- **Conflict fixing:** an agent resolves a merge conflict instead of leaving it for you, with
+  cross-review checking the fix.
 - **Planner:** you type one instruction, it's split into tasks, you approve, and everyone starts.
