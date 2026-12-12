@@ -47,7 +47,8 @@ jobs:
             release/*.AppImage
             release/*.deb
             release/*.rpm
-            release/*.exe
+            release/*-x64-setup.exe
+            release/*-arm64-setup.exe
             release/*.dmg
             release/*.zip
           if-no-files-found: error
