@@ -21,6 +21,7 @@ const platform = require('../engine/platform.cjs');
 const { AGENTS } = require('../engine/agents.cjs');
 const { PROVIDERS, getKey, saveKey } = require('../engine/providers.cjs');
 const { listModels } = require('../engine/models.cjs');
+const ollama = require('../engine/ollama.cjs');
 const { startWork } = require('../engine/work.cjs');
 const { startCouncil } = require('../engine/council.cjs');
 const { fork } = require('child_process');
@@ -110,6 +111,34 @@ ipcMain.handle('ollama:models', async () => {
     return null; // Ollama not running
   }
 });
+
+// Local models (Agents view): start Ollama, installed models, the online catalogue, download, test.
+const pulls = new Map(); // model name -> AbortController
+ipcMain.handle('ollama:status', () => ollama.status());
+ipcMain.handle('ollama:start', () => ollama.start());
+ipcMain.handle('ollama:stop', () => ollama.stop());
+ipcMain.handle('ollama:installed', () => ollama.installed());
+ipcMain.handle('ollama:library', (_e, o) => ollama.library(o || {}));
+ipcMain.handle('ollama:tags', (_e, name) => ollama.tags(String(name)));
+ipcMain.handle('ollama:hardware', () => ollama.hardware());
+ipcMain.handle('ollama:remove', (_e, name) => ollama.remove(String(name)));
+ipcMain.handle('ollama:test', (_e, name) => ollama.test(String(name)));
+ipcMain.handle('ollama:pull', async (_e, name) => {
+  name = String(name);
+  if (pulls.has(name)) return { ok: false, error: 'already downloading' };
+  const ac = new AbortController();
+  pulls.set(name, ac);
+  try {
+    await ollama.pull(name, (p) => send('ollama:progress', { name, ...p }), ac.signal);
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: ac.signal.aborted ? 'cancelled' : err.message };
+  } finally {
+    pulls.delete(name);
+    send('ollama:progress', { name, status: 'finished' });
+  }
+});
+ipcMain.handle('ollama:cancelPull', (_e, name) => (pulls.get(String(name))?.abort(), true));
 
 // The models each agent can use (Build, Council and Agents let the user pick one per agent).
 ipcMain.handle('models:list', (_e, id, refresh) => listModels(String(id), { refresh: !!refresh }));

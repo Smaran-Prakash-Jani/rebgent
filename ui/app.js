@@ -551,7 +551,12 @@ function renderBuildCompose() {
     const sw = h('input', { type: 'checkbox', checked: on, disabled: !ok, 'aria-label': `Use ${info.label}`, onchange: (e) => toggleEnabled(id, e.target.checked) });
     const k = KNOWN[id] || {};
     const meta = info.installed === false ? `${info.bin} is not installed` : 'Needs an API key';
-    const problem = ok && k.status === 'fail' ? h('span', { class: 'm bad', title: k.detail || '' }, short(k.detail, 40)) : null;
+    const problem =
+      id === 'local' && localModels === null
+        ? h('span', { class: 'm' }, 'Ollama is off · ', h('button', { class: 'linkish', onclick: (e) => (e.preventDefault(), startOllama()) }, 'Start it'))
+        : ok && k.status === 'fail'
+          ? h('span', { class: 'm bad', title: k.detail || '' }, short(k.detail, 40))
+          : null;
     const nameCol = h('div', { class: 'lr-name' }, h('span', { class: 'n' }, info.label), ok ? modelPicker(id) : h('span', { class: 'm' }, meta), problem);
     return h('div', { class: `lane-row${on ? '' : ' off'}`, dataset: { agent: id }, style: { '--ac': agentColor(id) } }, h('label', { class: 'switch' }, sw, h('span')), nameCol, mode === 'split' ? ta : h('div', { class: 'lr-same' }, on ? 'Works on the shared task' : 'Not taking part'));
   });
@@ -968,6 +973,7 @@ function renderAgents() {
       h('header', { class: 'c-head' }, h('h1', {}, 'Agents'), h('p', { class: 'lede' }, 'Which agents are installed and signed in, how big their context windows are, and how much of their usage limits is used. The live test asks every agent for a short reply at the same time.')),
       h('div', { class: 'c-row' }, h('button', { class: 'btn primary', disabled: checking, onclick: () => runCheck(true) }, icon('play', 14), 'Test all agents live'), h('button', { class: 'btn ghost', disabled: checking, onclick: () => runCheck(false) }, icon('refresh', 14), 'Check again')),
       h('table', { class: 'agents-table' }, h('thead', {}, h('tr', {}, ['Agent', 'Model', 'Status', 'Context', '5-hour use', 'Weekly use', 'Reply'].map((t) => h('th', {}, t)))), h('tbody', {}, rows)),
+      localModelsSection(),
       h('h2', {}, 'Keys for API models'),
       h('p', { class: 'note' }, 'Keys stay on this computer, in a file only you can read. They are never shown again after you save them.'),
       h('div', { class: 'keys' }, keyRows),
