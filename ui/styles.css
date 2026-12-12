@@ -613,3 +613,9 @@ button.sb-item:hover { color: var(--paper); }
 .ap-result { color: var(--dust); font-size: 12.5px; }
 .ap-result b { color: var(--paper); font-weight: 500; font-family: var(--mono); font-size: 12px; }
 .ap-result.ap-new b { color: var(--chalk); }
+
+/* usage limits */
+.lim-reset { display: block; margin-top: 4px; color: var(--faint); font-size: 11px; }
+.bal { color: var(--paper); font-variant-numeric: tabular-nums; }
+.bal.empty { color: var(--danger); }
+.lim-line.hot { color: var(--danger); }

@@ -51,6 +51,9 @@ async function init() {
   });
   R.vault.index().then((v) => ((INFO.vaultCount = v.notes.length), paintStatus())).catch(() => {});
   R.doctor(false).then(() => (paintStatus(), renderBuildCompose()));
+  // Limits change as you use the agents anywhere (not only in Rebgent): re-read them every 10 minutes.
+  // This reads saved figures and `agy usage`; it spends no tokens.
+  setInterval(() => !active && !checking && R.doctor(false).then(() => (paintStatus(), renderBuildCompose())), 10 * 60 * 1000);
   setInterval(paintLivePill, 1000);
 }
 
@@ -558,7 +561,7 @@ function renderBuildCompose() {
         : ok && k.status === 'fail'
           ? h('span', { class: 'm bad', title: k.detail || '' }, short(k.detail, 40))
           : null;
-    const nameCol = h('div', { class: 'lr-name' }, h('span', { class: 'n' }, info.label), ok ? modelPicker(id) : h('span', { class: 'm' }, meta), problem);
+    const nameCol = h('div', { class: 'lr-name' }, h('span', { class: 'n' }, info.label), ok ? modelPicker(id) : h('span', { class: 'm' }, meta), problem || (ok ? limitsLine(id) : null));
     return h('div', { class: `lane-row${on ? '' : ' off'}`, dataset: { agent: id }, style: { '--ac': agentColor(id) } }, h('label', { class: 'switch' }, sw, h('span')), nameCol, mode === 'split' ? ta : h('div', { class: 'lr-same' }, on ? 'Works on the shared task' : 'Not taking part'));
   });
 
@@ -982,6 +985,33 @@ async function runCheck(live) {
 const TOOL_NAME = { claude: 'Claude Code CLI', codex: 'Codex CLI', gemini: 'Antigravity CLI', 'gemini-cli': 'Gemini CLI' };
 const STATUS_TEXT = { ok: 'Connected', ready: 'Ready', fail: 'Problem', off: 'Not set up', skip: 'Optional', checking: 'Checking…' };
 
+// Limits: when the window resets, and how old the figure is (Claude and Codex save theirs as they run).
+const clockTime = (t) => new Date(t).toLocaleString([], { weekday: new Date(t).toDateString() === new Date().toDateString() ? undefined : 'short', hour: '2-digit', minute: '2-digit' });
+function limitTitle(i) {
+  if (!i) return '';
+  const parts = [];
+  if (i.reset) parts.push('This window has reset since the last figure');
+  else if (i.resetsAt) parts.push(`Resets ${clockTime(i.resetsAt)}`);
+  if (i.asOf) parts.push(`figure from ${clockTime(i.asOf)}`);
+  return parts.join(' · ');
+}
+function limitNote(i) {
+  if (!i) return null;
+  if (i.resetsAt) return h('span', { class: 'lim-reset' }, `resets ${clockTime(i.resetsAt)}`);
+  if (i.reset) return h('span', { class: 'lim-reset' }, 'reset since');
+  return null;
+}
+function limitsLine(id) {
+  const l = KNOWN[id]?.limits || {};
+  const parts = [];
+  if (l.five_hour != null) parts.push(`5h ${pct(l.five_hour)}`);
+  if (l.seven_day != null) parts.push(`week ${pct(l.seven_day)}`);
+  if (!parts.length && KNOWN[id]?.balance) parts.push(KNOWN[id].balance.text);
+  if (!parts.length) return null;
+  const hot = Math.max(l.five_hour || 0, l.seven_day || 0) >= 0.85;
+  return h('span', { class: `m lim-line${hot ? ' hot' : ''}`, title: limitTitle((KNOWN[id].limitsInfo || {}).five_hour) }, `${parts.join(' · ')} used`);
+}
+
 function renderAgents() {
   const host = $('#view-agents');
   const rows = Object.keys(AGENT_INFO)
@@ -991,7 +1021,15 @@ function renderAgents() {
       const k = KNOWN[id] || {};
       const lim = k.limits || {};
       const isApi = a.provider && a.provider.transport !== 'ollama';
-      const limitCell = (v) => (v != null ? h('div', { class: 'minibar' }, h('div', { class: `mb${v >= 0.85 ? ' hot' : ''}` }, h('i', { style: { width: `${Math.round(v * 100)}%` } })), h('span', {}, `${pct(v)} used`)) : h('span', { class: 'na' }, id === 'local' ? 'No limit' : isApi ? 'Pay per use' : '–'));
+      const info = k.limitsInfo || {};
+      const limitCell = (w) => {
+        const v = lim[w];
+        if (v == null) {
+          if (isApi && w === 'five_hour' && k.balance) return h('span', { class: k.balance.available === false ? 'bal empty' : 'bal' }, k.balance.text);
+          return h('span', { class: 'na' }, id === 'local' ? 'No limit' : isApi ? 'Pay per use' : '–');
+        }
+        return h('div', { title: limitTitle(info[w]) }, h('div', { class: 'minibar' }, h('div', { class: `mb${v >= 0.85 ? ' hot' : ''}` }, h('i', { style: { width: `${Math.round(v * 100)}%` } })), h('span', {}, `${pct(v)} used`)), limitNote(info[w]));
+      };
       return h(
         'tr',
         { style: { '--ac': agentColor(id) } },
@@ -999,8 +1037,8 @@ function renderAgents() {
         h('td', { class: 'at-model' }, usable(id) ? modelPicker(id) : k.model || a.provider?.defaultModel || h('span', { class: 'na' }, '–')),
         h('td', {}, h('span', { class: `st ${k.status || 'unknown'}`, title: k.detail || '' }, h('i'), STATUS_TEXT[k.status] || 'Not checked'), k.status === 'off' && a.provider?.needsKey ? h('div', { class: 'at-detail' }, 'Add a key below to use it') : id === 'local' && localModels ? h('div', { class: 'at-detail' }, `${localModels.length} models in Ollama`) : k.detail ? h('div', { class: 'at-detail' }, short(k.detail.replace(/ \(add one: [^)]*\)/, ''), 64)) : null),
         h('td', { class: 'num' }, k.window ? fmtTok(k.window) : id === 'local' ? '16k' : h('span', { class: 'na' }, '–')),
-        h('td', {}, limitCell(lim.five_hour)),
-        h('td', {}, limitCell(lim.seven_day)),
+        h('td', {}, limitCell('five_hour')),
+        h('td', {}, limitCell('seven_day')),
         h('td', { class: 'num' }, k.ms ? `${(k.ms / 1000).toFixed(1)} s` : h('span', { class: 'na' }, '–')),
       );
     });

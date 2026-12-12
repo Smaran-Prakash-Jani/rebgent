@@ -50,6 +50,7 @@ const knownWindow = (model) => (KNOWN_WINDOWS.find(([re]) => re.test(model || ''
 // ================================================================ Claude Code
 const claude = {
   id: 'claude',
+  limits: () => claudeSavedLimits(),
   label: 'Claude',
   bin: 'claude',
   promptVia: 'stdin',
@@ -204,6 +205,7 @@ function tailRollout(threadId, emit) {
 
 const codex = {
   id: 'codex',
+  limits: () => codexSavedLimits(),
   label: 'Codex',
   bin: 'codex',
   promptVia: 'stdin',
@@ -339,11 +341,73 @@ const gemini = {
       const m = pct && pct.match(/([\d.]+)%/);
       if (!m) continue;
       const window = /week/i.test(what) ? 'seven_day' : /five|5/i.test(what) ? 'five_hour' : what.trim();
-      out.push({ kind: 'limit', window, used: 1 - Number(m[1]) / 100, resetsAt: reset ? Date.parse(reset) : null });
+      out.push({ kind: 'limit', window, used: 1 - Number(m[1]) / 100, resetsAt: reset ? Date.parse(reset) : null, asOf: Date.now() });
     }
     return out;
   },
 };
+
+// ================================================================ saved subscription limits
+// Read what Claude Code and Codex last saved about your plan's usage. Nothing is sent anywhere
+// and no tokens are spent. A window whose reset time has passed counts as unused again.
+function limitRow(window, usedFraction, resetsAt, asOf) {
+  const passed = resetsAt && resetsAt < Date.now();
+  return { kind: 'limit', window, used: passed ? 0 : usedFraction, resetsAt: passed ? null : resetsAt, asOf, reset: !!passed };
+}
+
+/** Claude Code keeps its last usage check in ~/.claude.json (cachedUsageUtilization). */
+function claudeSavedLimits(file = path.join(process.env.CLAUDE_CONFIG_DIR || os.homedir(), '.claude.json')) {
+  const u = readJson(file)?.cachedUsageUtilization;
+  if (!u?.utilization) return [];
+  const out = [];
+  for (const w of ['five_hour', 'seven_day']) {
+    const v = u.utilization[w];
+    if (v && v.utilization != null) out.push(limitRow(w, (v.utilization_precise ?? v.utilization) / 100, v.resets_at ? Date.parse(v.resets_at) : null, u.fetchedAtMs || null));
+  }
+  return out;
+}
+
+/** Codex writes rate limits into its session logs; the newest one has the latest figures. */
+function codexSavedLimits(home = codexHome()) {
+  const root = path.join(home, 'sessions');
+  let newest = null;
+  const walk = (dir, depth) => {
+    let entries = [];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    // Year/month/day folders: only the newest few of each level need looking at.
+    const dirs = entries.filter((e) => e.isDirectory()).map((e) => e.name).sort().reverse().slice(0, depth < 2 ? 2 : 3);
+    for (const d of dirs) walk(path.join(dir, d), depth + 1);
+    for (const e of entries) {
+      if (!e.isFile() || !/^rollout-.*\.jsonl$/.test(e.name)) continue;
+      const f = path.join(dir, e.name);
+      const m = fs.statSync(f).mtimeMs;
+      if (!newest || m > newest.m) newest = { f, m };
+    }
+  };
+  walk(root, 0);
+  if (!newest) return [];
+  const lines = fs.readFileSync(newest.f, 'utf8').trimEnd().split('\n');
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (!lines[i].includes('"rate_limits"')) continue;
+    let e;
+    try {
+      e = JSON.parse(lines[i]);
+    } catch {
+      continue;
+    }
+    const rl = e.payload?.rate_limits || e.payload?.info?.rate_limits;
+    if (!rl) continue;
+    const asOf = Date.parse(e.timestamp) || newest.m;
+    return [rl.primary, rl.secondary]
+      .filter((w) => w && w.used_percent != null)
+      .map((w) => limitRow(WINDOW_NAMES[w.window_minutes] || `${w.window_minutes}m`, w.used_percent / 100, w.resets_at ? w.resets_at * 1000 : w.resets_in_seconds ? asOf + w.resets_in_seconds * 1000 : null, asOf));
+  }
+  return [];
+}
 
 // ================================================================ Gemini CLI (optional; needs its own Google sign-in)
 const geminiCli = {
@@ -416,4 +480,4 @@ function parseOnce(id, obj, opts) {
   return AGENTS[id].parser({ opts }).parse(obj);
 }
 
-module.exports = { AGENTS, short, parseOnce, knownWindow, tailRollout, findRollout, codexHome, codexModel, agyModel };
+module.exports = { AGENTS, short, parseOnce, knownWindow, tailRollout, findRollout, codexHome, codexModel, agyModel, claudeSavedLimits, codexSavedLimits };

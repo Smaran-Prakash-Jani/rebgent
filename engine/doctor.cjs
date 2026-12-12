@@ -21,19 +21,38 @@ async function getJson(url, headers = {}) {
   return res.json();
 }
 
+/**
+ * Money left on a pay-per-use account, where the provider reports it (DeepSeek, OpenRouter).
+ * Reading it costs nothing. Others (Qwen, Grok) have no balance endpoint for API keys.
+ */
+async function providerBalance(id, key) {
+  const auth = { authorization: `Bearer ${key}` };
+  if (id === 'deepseek') {
+    const j = await getJson('https://api.deepseek.com/user/balance', auth);
+    const b = (j.balance_infos || [])[0];
+    return b ? { text: `${b.currency === 'CNY' ? '¥' : '$'}${Number(b.total_balance).toFixed(2)} left`, available: j.is_available !== false } : null;
+  }
+  if (id === 'openrouter') {
+    const j = (await getJson('https://openrouter.ai/api/v1/credits', auth)).data || {};
+    if (j.total_credits == null) return null;
+    return { text: `$${(j.total_credits - (j.total_usage || 0)).toFixed(2)} left`, available: j.total_credits - (j.total_usage || 0) > 0 };
+  }
+  return null;
+}
+
 /** Static checks: installed, signed in, key present. Returns { status, detail } per agent. */
 async function preflight(id) {
   const a = AGENTS[id];
   switch (id) {
     case 'claude': {
       const v = sh('claude', ['--version']);
-      return v.missing ? { status: 'off', detail: 'not installed' } : { status: 'ready', detail: firstLine(v.out) };
+      return v.missing ? { status: 'off', detail: 'not installed' } : { status: 'ready', detail: firstLine(v.out), limits: a.limits() };
     }
     case 'codex': {
       const v = sh('codex', ['--version']);
       if (v.missing) return { status: 'off', detail: 'not installed' };
       const s = sh('codex', ['login', 'status']);
-      return s.ok ? { status: 'ready', detail: `${firstLine(v.out)} · ${firstLine(s.out)}` } : { status: 'fail', detail: 'not signed in: run `codex login`' };
+      return s.ok ? { status: 'ready', detail: `${firstLine(v.out)} · ${firstLine(s.out)}`, limits: a.limits() } : { status: 'fail', detail: 'not signed in: run `codex login`' };
     }
     case 'gemini': {
       const v = sh('agy', ['--version']);
@@ -66,7 +85,8 @@ async function preflight(id) {
         const list = await getJson(`${p.baseUrl}/models`, { authorization: `Bearer ${key}` });
         const ids = (list.data || []).map((m) => m.id);
         const hasDefault = ids.includes(p.defaultModel);
-        return { status: 'ready', detail: `key works · ${ids.length} models${hasDefault ? '' : ` · default "${p.defaultModel}" not offered, pick one with --model ${id}=…`}`, models: ids };
+        const balance = await providerBalance(id, key).catch(() => null);
+        return { status: 'ready', detail: `key works · ${ids.length} models${hasDefault ? '' : ` · default "${p.defaultModel}" not offered, pick one with --model ${id}=…`}`, models: ids, balance };
       } catch (err) {
         return { status: 'fail', detail: `key rejected or API unreachable (${err.message})` };
       }
@@ -111,7 +131,7 @@ async function doctor({ agents = Object.keys(AGENTS), live = true, models = {}, 
       if (pre.status === 'ready' && live) {
         const r = await ping(id, { models });
         Object.assign(row, { model: r.model, window: r.window, used: r.used, ms: r.ms });
-        for (const l of pre.limits || []) r.limits[l.window] = l.used;
+        for (const l of pre.limits || []) if (r.limits[l.window] == null) r.limits[l.window] = l.used;
         row.limits = r.limits;
         row.status = r.ok && /pong/i.test(r.answer) ? 'ok' : 'fail';
         if (row.status === 'fail') row.detail += ` · live test failed: ${r.answer.slice(0, 160) || 'no answer'}`;
@@ -119,6 +139,7 @@ async function doctor({ agents = Object.keys(AGENTS), live = true, models = {}, 
         row.status = 'ok';
         row.limits = Object.fromEntries((pre.limits || []).map((l) => [l.window, l.used]));
       }
+      row.limitsInfo = Object.fromEntries((pre.limits || []).map((l) => [l.window, { used: l.used, resetsAt: l.resetsAt || null, asOf: l.asOf || null, reset: !!l.reset }]));
       rows.push(row);
       onRow?.(row);
     }),

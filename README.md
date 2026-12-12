@@ -46,6 +46,11 @@ No folder? Leave it empty and type a project name, or none at all: Rebgent uses 
 name is in the task ("fix the login in units" finds `~/units`), or makes a new one in
 `~/rebgent-projects`. The Build page says which before you start.
 
+Usage limits: the **Agents** view shows every subscription's 5-hour and weekly use with reset
+times (Claude Code's and Codex's saved figures, `agy usage`), and the balance of DeepSeek and
+OpenRouter keys. Reading them spends no tokens. **Local models** there starts Ollama, shows which
+models fit your graphics card, and downloads new ones from ollama.com.
+
 Views: **Build** (everyone builds at once, then cross-reviews each other's branches before the merge), **Council** (everyone's opinion, paced), **Memory**
 (Rebgent's own notes app over the shared vault, with links, backlinks and a graph), **Agents**
 (live test, context windows, usage limits, API keys) and **Guide**. While something runs, every
