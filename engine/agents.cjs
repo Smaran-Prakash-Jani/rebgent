@@ -416,4 +416,4 @@ function parseOnce(id, obj, opts) {
   return AGENTS[id].parser({ opts }).parse(obj);
 }
 
-module.exports = { AGENTS, short, parseOnce, knownWindow, tailRollout, findRollout };
+module.exports = { AGENTS, short, parseOnce, knownWindow, tailRollout, findRollout, codexHome, codexModel, agyModel };

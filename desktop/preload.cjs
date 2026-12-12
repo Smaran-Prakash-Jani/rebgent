@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('rebgent', {
   open: (p) => ipcRenderer.invoke('app:open', p),
   openExternal: (url) => ipcRenderer.invoke('app:openExternal', url),
   ollamaModels: () => ipcRenderer.invoke('ollama:models'),
+  models: (id, refresh) => ipcRenderer.invoke('models:list', id, refresh),
   keys: () => ipcRenderer.invoke('keys:list'),
   setKey: (id, value) => ipcRenderer.invoke('keys:set', { id, value }),
   doctor: (live) => ipcRenderer.invoke('doctor:run', { live }),

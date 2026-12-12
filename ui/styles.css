@@ -432,7 +432,7 @@ mark { background: rgba(241, 233, 207, 0.2); color: var(--chalk); border-radius:
 .at-name .bar, .kr-name .bar { width: 3px; align-self: stretch; min-height: 32px; border-radius: 2px; background: var(--ac); }
 .at-name .n { font-weight: 500; font-size: var(--t-em); }
 .at-name .b { color: var(--faint); font-size: var(--t-meta); }
-.at-model { color: var(--dust); max-width: 210px; word-break: break-word; }
+.at-model { color: var(--dust); max-width: 260px; word-break: break-word; }
 .at-detail { color: var(--faint); font-size: 11.5px; margin-top: 3px; max-width: 280px; }
 .na { color: var(--faint); }
 .st { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
@@ -490,7 +490,7 @@ button.sb-item:hover { color: var(--paper); }
   .notes { grid-template-columns: 236px minmax(0, 1fr) 250px; }
   .c-grid { grid-template-columns: repeat(2, auto); }
 }
-.at-model .m-select { max-width: 190px; font-size: 12.5px; padding: 4px 26px 4px 8px; }
+.at-model .m-select { max-width: 240px; font-size: 12.5px; padding: 4px 26px 4px 8px; }
 
 
 /* multitrack: positions follow the row height, so the compact mode only changes the height */
@@ -552,3 +552,12 @@ button.sb-item:hover { color: var(--paper); }
 .rv-resp.fixed .k { color: var(--chalk); }
 .rv-resp.dismissed .k { color: var(--sand); }
 .rv-resp.unanswered .k { color: #ffb2ab; }
+
+/* model choice per agent */
+.lr-name .m-select { align-self: flex-start; max-width: 100%; }
+.lr-name .m.bad { color: var(--danger); }
+.m-other { width: 180px; color: var(--paper); }
+.member-models { display: flex; flex-wrap: wrap; gap: 8px 14px; }
+.member-models .mm { display: inline-flex; align-items: center; gap: 7px; font-size: var(--t-meta); color: var(--dust); }
+.member-models .mm .m-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ac); }
+.member-models .mm .m-select { margin-top: 0; }

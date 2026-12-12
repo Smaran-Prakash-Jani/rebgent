@@ -44,6 +44,7 @@ function usage(msg) {
       '  rebgent council "<question>" [--members claude,codex,gemini,local] [--rounds 2] [--words 250] [--revisions 2] [--repo <path>] [--moderator <agent>]',
       '  rebgent key set|remove <provider>   |   rebgent key list',
       '  rebgent vault [list | show <note> | path]   the team memory every agent shares',
+      '  rebgent models [agent ...]   the models each agent can use (pick one with --model)',
       '',
       `Agents: ${Object.keys(AGENTS).join(', ')}`,
       'Options: --model <agent>=<model>  --ctx <agent>=<tokens> (local models)  --memory <cap per agent, default 2G>  --no-vault (skip the team memory)  --no-review (merge without cross-review)',
@@ -337,6 +338,18 @@ async function cmdKey(o) {
   usage(`unknown key action "${action}"`);
 }
 
+async function cmdModels(o) {
+  const { listModels } = require('./models.cjs');
+  const ids = o.positional?.length ? o.positional : Object.keys(AGENTS).filter((id) => id !== 'gemini-cli');
+  for (const id of ids) {
+    if (!AGENTS[id]) usage(`unknown agent "${id}"`);
+    const r = await listModels(id, { refresh: true });
+    console.log(`${bold(label(id))}  ${dim(r.current ? `default: ${r.current}` : 'default: set by the tool')}${r.note ? dim(`  (${r.note})`) : ''}`);
+    for (const m of r.models) console.log(`  ${m.id}${m.label !== m.id ? dim(`  ${m.label}`) : ''}${m.window ? dim(`  ${fmtTokens(m.window)} context`) : ''}`);
+  }
+  console.log(dim('\nUse one with --model <agent>=<model>. Any other name the tool accepts works too.'));
+}
+
 function cmdVault(o) {
   const vault = require('./vault.cjs');
   const [action = 'list', ...rest] = o.positional;
@@ -363,7 +376,7 @@ function cmdVault(o) {
 const argv = process.argv.slice(2);
 const sub = argv[0] && !argv[0].startsWith('--') ? argv.shift() : 'run';
 const o = parseArgs(argv);
-const commands = { doctor: cmdDoctor, run: cmdRun, council: cmdCouncil, key: cmdKey, vault: cmdVault, help: () => usage() };
+const commands = { doctor: cmdDoctor, run: cmdRun, council: cmdCouncil, key: cmdKey, vault: cmdVault, models: cmdModels, help: () => usage() };
 if (!commands[sub]) usage(`unknown command "${sub}"`);
 Promise.resolve(commands[sub](o)).catch((err) => {
   console.error(red(`rebgent: ${err.stack || err.message}`));

@@ -73,6 +73,9 @@ node engine/cli.cjs council "…" --members claude,codex,gemini,local,deepseek
 node engine/cli.cjs vault
 ```
 
+Models: pick one per agent in the app (Build, Council or Agents), or list them with
+`node engine/cli.cjs models` and pass `--model codex=gpt-6-luna`. Blank means the agent's own default.
+
 Options: `--model local=qwen3:8b` · `--ctx local=32768` · `--rounds 2` · `--words 250` ·
 `--moderator claude` · `--memory 2G` · `--no-vault` · `--no-review`
 

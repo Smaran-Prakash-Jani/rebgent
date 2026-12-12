@@ -34,6 +34,8 @@ async function init() {
   renderCouncilCompose();
   R.onEvent(onEvent);
   R.onFinished(onFinished);
+  // Older versions only stored the local model.
+  if (store.get('localModel', null) && !store.get('models', {}).local) setModel('local', store.get('localModel'));
   R.onDoctorRow(onDoctorRow);
   showView(store.get('view', 'build'));
   refreshRecent();
@@ -548,9 +550,9 @@ function renderBuildCompose() {
     const ta = h('textarea', { rows: 2, spellcheck: false, placeholder: `What should ${info.label} do?`, value: tasks[id] || '', oninput: (e) => saveField('buildTasks', id, e.target.value) });
     const sw = h('input', { type: 'checkbox', checked: on, disabled: !ok, 'aria-label': `Use ${info.label}`, onchange: (e) => toggleEnabled(id, e.target.checked) });
     const k = KNOWN[id] || {};
-    let meta = k.model || info.provider?.defaultModel || (k.status === 'ready' || k.status === 'ok' ? 'Signed in and ready' : k.status === 'fail' ? short(k.detail, 40) : 'Checking…');
-    if (!ok) meta = info.installed === false ? `${info.bin} is not installed` : 'Needs an API key';
-    const nameCol = h('div', { class: 'lr-name' }, h('span', { class: 'n' }, info.label), id === 'local' ? localSelect() : h('span', { class: 'm' }, meta));
+    const meta = info.installed === false ? `${info.bin} is not installed` : 'Needs an API key';
+    const problem = ok && k.status === 'fail' ? h('span', { class: 'm bad', title: k.detail || '' }, short(k.detail, 40)) : null;
+    const nameCol = h('div', { class: 'lr-name' }, h('span', { class: 'n' }, info.label), ok ? modelPicker(id) : h('span', { class: 'm' }, meta), problem);
     return h('div', { class: `lane-row${on ? '' : ' off'}`, dataset: { agent: id }, style: { '--ac': agentColor(id) } }, h('label', { class: 'switch' }, sw, h('span')), nameCol, mode === 'split' ? ta : h('div', { class: 'lr-same' }, on ? 'Works on the shared task' : 'Not taking part'));
   });
 
@@ -593,11 +595,69 @@ function projectLine(kind) {
   return h('div', { class: 'c-project' }, icon('folder', 15), h('span', { class: 'cp-name' }, project.split(/[\\/]/).filter(Boolean).pop()), h('span', { class: 'cp-path' }, homeShort(project)), h('button', { class: 'btn ghost small', onclick: chooseProject }, 'Change'));
 }
 
-function localSelect() {
-  const saved = store.get('localModel', 'qwen3:4b');
-  if (!localModels) return h('span', { class: 'm' }, localModels === null ? 'Ollama is not running' : saved);
-  const sel = h('select', { class: 'm-select', 'aria-label': 'Local model', onchange: (e) => store.set('localModel', e.target.value) }, localModels.map((m) => h('option', { value: m.name, selected: m.name === saved }, m.name)));
+// ---------------------------------------------------------------- model choice
+// One choice per agent, shared by Build, Council and Agents. Blank = the agent's own default.
+const MODEL_LISTS = {}; // id -> Promise of { current, models, source, note }
+const chosenModel = (id) => store.get('models', {})[id] || '';
+function setModel(id, value) {
+  const m = store.get('models', {});
+  if (value) m[id] = value;
+  else delete m[id];
+  store.set('models', m);
+  for (const sel of document.querySelectorAll(`select.m-select[data-agent="${id}"]`)) if (sel.value !== (value || '')) fillPicker(sel, id);
+}
+function modelsFor(ids) {
+  const out = {};
+  for (const id of ids) if (chosenModel(id)) out[id] = chosenModel(id);
+  return out;
+}
+function loadModels(id, refresh) {
+  if (refresh || !MODEL_LISTS[id]) MODEL_LISTS[id] = R.models(id, !!refresh).catch(() => ({ current: null, models: [], source: null }));
+  return MODEL_LISTS[id];
+}
+
+/** A small dropdown with the agent's models, its default, and "Other model…" for any name. */
+function modelPicker(id) {
+  const sel = h('select', { class: 'm-select', dataset: { agent: id }, 'aria-label': `${AGENT_LABEL(id)} model` }, h('option', { value: chosenModel(id) }, chosenModel(id) || 'Default'));
+  sel.addEventListener('change', () => {
+    if (sel.value === '__other') return askOther(sel, id);
+    if (sel.value === '__refresh') return loadModels(id, true).then(() => fillPicker(sel, id));
+    setModel(id, sel.value);
+  });
+  fillPicker(sel, id);
   return sel;
+}
+
+async function fillPicker(sel, id) {
+  const list = await loadModels(id);
+  const saved = chosenModel(id);
+  const cur = list.current ? list.models.find((m) => m.id === list.current || m.label === list.current) : null;
+  const curName = cur ? cur.label : list.current;
+  const opts = [h('option', { value: '' }, curName ? `Default (${curName})` : 'Default')];
+  for (const m of list.models) opts.push(h('option', { value: m.id, title: m.window ? `${fmtTok(m.window)} context` : '' }, `${m.label}${m.note ? ` · ${m.note}` : ''}`));
+  if (saved && !list.models.some((m) => m.id === saved)) opts.push(h('option', { value: saved }, saved));
+  opts.push(h('option', { value: '__other' }, 'Other model…'));
+  if (list.source || list.note) opts.push(h('option', { value: '__refresh' }, 'Refresh the list'));
+  sel.replaceChildren(...opts);
+  sel.value = saved;
+  sel.title = list.note || (list.source ? `Models from ${list.source}` : 'Type any model name with "Other model…"');
+}
+
+function askOther(sel, id) {
+  const input = h('input', { class: 'm-select m-other', spellcheck: false, placeholder: 'Model name', value: chosenModel(id), 'aria-label': `${AGENT_LABEL(id)} model name` });
+  let done = false;
+  const finish = (save) => {
+    if (done) return;
+    done = true;
+    if (save) setModel(id, input.value.trim());
+    const fresh = modelPicker(id);
+    input.replaceWith(fresh);
+  };
+  input.addEventListener('keydown', (e) => (e.key === 'Enter' ? finish(true) : e.key === 'Escape' ? finish(false) : null));
+  input.addEventListener('blur', () => finish(true));
+  sel.replaceWith(input);
+  input.focus();
+  input.select();
 }
 
 function segmented(options, value, onPick) {
@@ -628,8 +688,7 @@ async function startBuild() {
     if (!t) return toast(mode === 'same' ? 'Describe the task first.' : `${AGENT_LABEL(id)} has no task yet.`, 'bad');
     tasks[id] = t;
   }
-  const models = {};
-  if (ids.includes('local') && store.get('localModel', null)) models.local = store.get('localModel');
+  const models = modelsFor(ids);
   const name = project.split(/[\\/]/).filter(Boolean).pop();
   active = { kind: 'work', session: null, panel: panels.work };
   const review = store.get('buildReview', true) && ids.length > 1;
@@ -676,6 +735,9 @@ function renderCouncilCompose() {
     h('header', { class: 'c-head' }, h('h1', {}, 'Council'), h('p', { class: 'lede' }, 'Every member answers on its own first. Then they read each other and reply in rounds of equal length, write one shared answer, and say whether it represents them.')),
     q,
     h('div', { class: 'c-field' }, h('span', { class: 'c-label' }, 'Members'), h('div', { class: 'members' }, chips)),
+    members.length
+      ? h('div', { class: 'c-field' }, h('span', { class: 'c-label' }, 'Models'), h('div', { class: 'member-models' }, members.map((id) => h('label', { class: 'mm', style: { '--ac': agentColor(id) } }, h('span', { class: 'm-dot' }), h('span', { class: 'mm-n' }, AGENT_LABEL(id)), modelPicker(id)))))
+      : null,
     h(
       'div',
       { class: 'c-grid' },
@@ -704,8 +766,7 @@ async function startCouncil() {
   const members = candidates().filter((id) => usable(id) && store.get('councilMembers', CORE).includes(id));
   if (!question) return toast('Type the question first.', 'bad');
   if (members.length < 2) return toast('Choose at least two members.', 'bad');
-  const models = {};
-  if (members.includes('local') && store.get('localModel', null)) models.local = store.get('localModel');
+  const models = modelsFor(members);
   const rounds = store.get('councilRounds', 2);
   active = { kind: 'council', session: null, panel: panels.council };
   panels.council.begin({ members, title: short(question, 90), sub: `${members.length} members, ${1 + rounds} rounds, ${store.get('councilWords', 250)} words each`, t0: Date.now(), live: true });
@@ -866,7 +927,7 @@ function renderAgents() {
         'tr',
         { style: { '--ac': agentColor(id) } },
         h('td', { class: 'at-name' }, h('span', { class: 'bar' }), h('div', {}, h('div', { class: 'n' }, a.label), h('div', { class: 'b' }, id === 'local' ? 'Ollama on this computer' : a.provider?.needsKey ? 'API model, run by Rebgent' : TOOL_NAME[id] || a.bin))),
-        h('td', { class: 'at-model' }, id === 'local' ? localSelect() : k.model || a.provider?.defaultModel || h('span', { class: 'na' }, 'Shown after a live test')),
+        h('td', { class: 'at-model' }, usable(id) ? modelPicker(id) : k.model || a.provider?.defaultModel || h('span', { class: 'na' }, '–')),
         h('td', {}, h('span', { class: `st ${k.status || 'unknown'}`, title: k.detail || '' }, h('i'), STATUS_TEXT[k.status] || 'Not checked'), k.status === 'off' && a.provider?.needsKey ? h('div', { class: 'at-detail' }, 'Add a key below to use it') : id === 'local' && localModels ? h('div', { class: 'at-detail' }, `${localModels.length} models in Ollama`) : k.detail ? h('div', { class: 'at-detail' }, short(k.detail.replace(/ \(add one: [^)]*\)/, ''), 64)) : null),
         h('td', { class: 'num' }, k.window ? fmtTok(k.window) : id === 'local' ? '16k' : h('span', { class: 'na' }, '–')),
         h('td', {}, limitCell(lim.five_hour)),
@@ -880,6 +941,7 @@ function renderAgents() {
     const save = async () => {
       if (!input.value.trim()) return;
       await R.setKey(id, input.value.trim());
+      delete MODEL_LISTS[id]; // the key unlocks the provider's full model list
       input.value = '';
       const list = await R.agents();
       AGENT_INFO = Object.fromEntries(list.map((x) => [x.id, x]));

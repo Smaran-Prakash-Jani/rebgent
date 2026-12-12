@@ -20,6 +20,7 @@ const platform = require('../engine/platform.cjs');
 
 const { AGENTS } = require('../engine/agents.cjs');
 const { PROVIDERS, getKey, saveKey } = require('../engine/providers.cjs');
+const { listModels } = require('../engine/models.cjs');
 const { startWork } = require('../engine/work.cjs');
 const { startCouncil } = require('../engine/council.cjs');
 const { fork } = require('child_process');
@@ -109,6 +110,9 @@ ipcMain.handle('ollama:models', async () => {
     return null; // Ollama not running
   }
 });
+
+// The models each agent can use (Build, Council and Agents let the user pick one per agent).
+ipcMain.handle('models:list', (_e, id, refresh) => listModels(String(id), { refresh: !!refresh }));
 
 ipcMain.handle('keys:list', () =>
   Object.entries(PROVIDERS)
