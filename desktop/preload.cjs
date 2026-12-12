@@ -17,6 +17,10 @@ contextBridge.exposeInMainWorld('rebgent', {
   openExternal: (url) => ipcRenderer.invoke('app:openExternal', url),
   ollamaModels: () => ipcRenderer.invoke('ollama:models'),
   models: (id, refresh) => ipcRenderer.invoke('models:list', id, refresh),
+  project: {
+    preview: (o) => ipcRenderer.invoke('project:preview', o),
+    prepare: (dir) => ipcRenderer.invoke('project:prepare', dir),
+  },
   ollama: {
     status: () => ipcRenderer.invoke('ollama:status'),
     start: () => ipcRenderer.invoke('ollama:start'),

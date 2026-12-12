@@ -602,3 +602,14 @@ button.sb-item:hover { color: var(--paper); }
 .size-chip.fit-no { border-color: color-mix(in srgb, var(--danger) 45%, transparent); color: var(--dust); }
 .size-chip.have { opacity: 0.6; }
 .linkish.small { font-size: var(--t-meta); }
+
+/* building without a folder */
+.c-project.auto { border-style: dashed; align-items: flex-start; }
+.c-project.auto > .icon { margin-top: 7px; }
+.ap-body { display: flex; flex-direction: column; gap: 7px; flex: 1; min-width: 0; }
+.ap-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ap-name { flex: 0 1 300px; height: 30px; padding: 0 10px; }
+.ap-or { color: var(--faint); font-size: var(--t-meta); }
+.ap-result { color: var(--dust); font-size: 12.5px; }
+.ap-result b { color: var(--paper); font-weight: 500; font-family: var(--mono); font-size: 12px; }
+.ap-result.ap-new b { color: var(--chalk); }

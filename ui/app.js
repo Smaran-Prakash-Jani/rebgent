@@ -85,6 +85,7 @@ async function chooseProject() {
   if (!p) return;
   project = p;
   store.set('project', p);
+  rememberProject(p);
   paintProject();
   renderBuildCompose();
   renderCouncilCompose();
@@ -547,7 +548,7 @@ function renderBuildCompose() {
     const info = AGENT_INFO[id];
     const ok = usable(id);
     const on = ok && enabled.includes(id);
-    const ta = h('textarea', { rows: 2, spellcheck: false, placeholder: `What should ${info.label} do?`, value: tasks[id] || '', oninput: (e) => saveField('buildTasks', id, e.target.value) });
+    const ta = h('textarea', { rows: 2, spellcheck: false, placeholder: `What should ${info.label} do?`, value: tasks[id] || '', oninput: (e) => (saveField('buildTasks', id, e.target.value), project || schedulePreview()) });
     const sw = h('input', { type: 'checkbox', checked: on, disabled: !ok, 'aria-label': `Use ${info.label}`, onchange: (e) => toggleEnabled(id, e.target.checked) });
     const k = KNOWN[id] || {};
     const meta = info.installed === false ? `${info.bin} is not installed` : 'Needs an API key';
@@ -561,7 +562,7 @@ function renderBuildCompose() {
     return h('div', { class: `lane-row${on ? '' : ' off'}`, dataset: { agent: id }, style: { '--ac': agentColor(id) } }, h('label', { class: 'switch' }, sw, h('span')), nameCol, mode === 'split' ? ta : h('div', { class: 'lr-same' }, on ? 'Works on the shared task' : 'Not taking part'));
   });
 
-  const same = h('textarea', { class: 'same-task', spellcheck: false, rows: 4, placeholder: 'Describe the task every agent will solve on its own', value: store.get('buildSame', ''), oninput: (e) => store.set('buildSame', e.target.value) });
+  const same = h('textarea', { class: 'same-task', spellcheck: false, rows: 4, placeholder: 'Describe the task every agent will solve on its own', value: store.get('buildSame', ''), oninput: (e) => (store.set('buildSame', e.target.value), project || schedulePreview()) });
   const count = ids.filter((id) => usable(id) && enabled.includes(id)).length;
   const compose = h(
     'div',
@@ -594,10 +595,59 @@ function renderBuildCompose() {
 }
 
 function projectLine(kind) {
+  if (!project && kind === 'build') return autoProjectLine();
   if (!project) {
-    return h('div', { class: 'c-project empty' }, h('span', {}, kind === 'build' ? 'Choose the project the agents will work on. It must be a git repository.' : 'No project chosen. The council will discuss the question on its own.'), h('button', { class: 'btn ghost small', onclick: chooseProject }, icon('folder', 14), 'Choose project'));
+    return h('div', { class: 'c-project empty' }, h('span', {}, 'No project chosen. The council will discuss the question on its own.'), h('button', { class: 'btn ghost small', onclick: chooseProject }, icon('folder', 14), 'Choose project'));
   }
-  return h('div', { class: 'c-project' }, icon('folder', 15), h('span', { class: 'cp-name' }, project.split(/[\\/]/).filter(Boolean).pop()), h('span', { class: 'cp-path' }, homeShort(project)), h('button', { class: 'btn ghost small', onclick: chooseProject }, 'Change'));
+  return h('div', { class: 'c-project' }, icon('folder', 15), h('span', { class: 'cp-name' }, project.split(/[\\/]/).filter(Boolean).pop()), h('span', { class: 'cp-path' }, homeShort(project)), kind === 'build' ? h('button', { class: 'btn ghost small', onclick: clearProject, title: 'Let Rebgent find or make the folder from the task' }, 'No folder') : null, h('button', { class: 'btn ghost small', onclick: chooseProject }, 'Change'));
+}
+
+// ---------------------------------------------------------------- building without a folder
+// No folder chosen: Rebgent uses the folder whose name is typed (or appears in the task),
+// or makes a new one in ~/rebgent-projects. The line under the name says which, before it starts.
+let autoPick = null; // last preview { path, how, matched, isGit }
+let autoTimer = 0;
+function buildText() {
+  return store.get('buildMode', 'split') === 'same' ? store.get('buildSame', '') : Object.values(store.get('buildTasks', {})).join('\n');
+}
+function recentProjects() {
+  return store.get('recentProjects', []).filter(Boolean);
+}
+function rememberProject(p) {
+  store.set('recentProjects', [p, ...recentProjects().filter((x) => x !== p)].slice(0, 12));
+}
+function clearProject() {
+  project = null;
+  store.set('project', null);
+  paintProject();
+  renderBuildCompose();
+  renderCouncilCompose();
+}
+async function previewProject() {
+  autoPick = await R.project.preview({ name: store.get('buildProjectName', ''), text: buildText(), known: recentProjects() }).catch(() => null);
+  const el = $('#view-build .ap-result');
+  if (el) el.replaceWith(autoResult());
+}
+function schedulePreview() {
+  clearTimeout(autoTimer);
+  autoTimer = setTimeout(previewProject, 350);
+}
+function autoResult() {
+  const p = autoPick;
+  if (!p) return h('span', { class: 'ap-result' }, 'Type the task or a project name, and Rebgent picks the folder.');
+  const where = h('b', {}, homeShort(p.path));
+  const text =
+    p.how === 'new'
+      ? ['Will make a new folder ', where]
+      : p.how === 'named'
+        ? ['Will use ', where, p.isGit ? '' : ' (and start a git repository in it)']
+        : ['Will use ', where, ' (its name is in the task)', p.isGit ? '' : ' (and start a git repository in it)'];
+  return h('span', { class: `ap-result ap-${p.how}` }, ...text);
+}
+function autoProjectLine() {
+  const name = h('input', { class: 'ap-name', spellcheck: false, placeholder: 'Project name (optional)', value: store.get('buildProjectName', ''), 'aria-label': 'Project name', oninput: (e) => (store.set('buildProjectName', e.target.value), schedulePreview()) });
+  schedulePreview();
+  return h('div', { class: 'c-project auto' }, icon('folder', 15), h('div', { class: 'ap-body' }, h('div', { class: 'ap-row' }, name, h('span', { class: 'ap-or' }, 'or'), h('button', { class: 'btn ghost small', onclick: chooseProject }, 'Choose a folder')), autoResult()));
 }
 
 // ---------------------------------------------------------------- model choice
@@ -683,7 +733,6 @@ function toggleEnabled(id, on) {
 
 async function startBuild() {
   if (active) return toast('Something is already running. Wait for it to finish, or stop it.', 'bad');
-  if (!project) return toast('Choose the project first (top of the window).', 'bad');
   const mode = store.get('buildMode', 'split');
   const ids = candidates().filter((id) => usable(id) && store.get('buildEnabled', CORE).includes(id));
   if (!ids.length) return toast('Switch on at least one agent.', 'bad');
@@ -694,6 +743,21 @@ async function startBuild() {
     tasks[id] = t;
   }
   const models = modelsFor(ids);
+  if (!project) {
+    await previewProject();
+    if (!autoPick) return toast('Could not pick a folder. Choose one at the top.', 'bad');
+    try {
+      const r = await R.project.prepare(autoPick.path);
+      project = r.path;
+      store.set('project', project);
+      rememberProject(project);
+      paintProject();
+      renderBuildCompose();
+      toast(`Using ${homeShort(project)}${r.did.length ? `: ${r.did.join(', ')}` : ''}`);
+    } catch (err) {
+      return toast(errText(err), 'bad');
+    }
+  } else rememberProject(project);
   const name = project.split(/[\\/]/).filter(Boolean).pop();
   active = { kind: 'work', session: null, panel: panels.work };
   const review = store.get('buildReview', true) && ids.length > 1;

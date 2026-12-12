@@ -22,6 +22,7 @@ const { AGENTS } = require('../engine/agents.cjs');
 const { PROVIDERS, getKey, saveKey } = require('../engine/providers.cjs');
 const { listModels } = require('../engine/models.cjs');
 const ollama = require('../engine/ollama.cjs');
+const projects = require('../engine/projects.cjs');
 const { startWork } = require('../engine/work.cjs');
 const { startCouncil } = require('../engine/council.cjs');
 const { fork } = require('child_process');
@@ -111,6 +112,10 @@ ipcMain.handle('ollama:models', async () => {
     return null; // Ollama not running
   }
 });
+
+// Building without choosing a folder: find one by name, or make a new one.
+ipcMain.handle('project:preview', (_e, o) => projects.preview(o || {}));
+ipcMain.handle('project:prepare', (_e, dir) => projects.prepare(String(dir)));
 
 // Local models (Agents view): start Ollama, installed models, the online catalogue, download, test.
 const pulls = new Map(); // model name -> AbortController

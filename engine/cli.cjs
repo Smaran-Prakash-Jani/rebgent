@@ -39,7 +39,8 @@ function usage(msg) {
     [
       'Usage:',
       '  rebgent doctor [--quick] [--agents a,b]',
-      '  rebgent run --repo <path> --task <agent>="<task>" [--task ...]',
+      '  rebgent run [--repo <path> | --name <project>] --task <agent>="<task>" [--task ...]',
+      '      (no --repo: the folder named with --name or in the task, else a new one in ~/rebgent-projects)',
       '  rebgent run --repo <path> --same "<task>" --agents claude,codex,gemini,local',
       '  rebgent council "<question>" [--members claude,codex,gemini,local] [--rounds 2] [--words 250] [--revisions 2] [--repo <path>] [--moderator <agent>]',
       '  rebgent key set|remove <provider>   |   rebgent key list',
@@ -66,6 +67,7 @@ function parseArgs(argv) {
     };
     const list = (s) => s.split(',').map((x) => x.trim()).filter(Boolean);
     if (a === '--repo') o.repo = next();
+    else if (a === '--name') o.name = next();
     else if (a === '--task') { const [id, t] = pair(next()); o.tasks[id] = t; }
     else if (a === '--same') o.same = next();
     else if (a === '--agents' || a === '--members') o.agents = list(next());
@@ -202,7 +204,6 @@ async function cmdDoctor(o) {
 
 function cmdRun(o) {
   const { startWork } = require('./work.cjs');
-  if (!o.repo) usage('run needs --repo');
   let mode = 'split';
   if (o.same) {
     mode = 'same';
@@ -210,6 +211,15 @@ function cmdRun(o) {
   }
   const ids = Object.keys(o.tasks);
   if (!ids.length) usage('give at least one --task, or --same');
+  if (!o.repo) {
+    // No folder given: the one named with --name, or whose name is in the task, or a new one.
+    const projects = require('./projects.cjs');
+    const pick = projects.preview({ name: o.name || '', text: Object.values(o.tasks).join('\n') });
+    const r = projects.prepare(pick.path);
+    o.repo = r.path;
+    const why = pick.how === 'found' ? `"${pick.matched}" is in the task` : pick.how === 'named' ? 'named with --name' : 'new folder';
+    console.log(dim(`Folder: ${o.repo} (${why}${r.did.length ? `; ${r.did.join(', ')}` : ''})`));
+  }
   const missing = ids.filter((id) => !onPath(AGENTS[id].bin));
   if (missing.length) usage(`not installed: ${missing.map((id) => AGENTS[id].bin).join(', ')}`);
 

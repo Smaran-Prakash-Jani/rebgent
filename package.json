@@ -10,7 +10,7 @@
   "scripts": {
     "start": "electron .",
     "rebgent": "node engine/cli.cjs",
-    "test": "node --test test/agents.test.cjs test/council.test.cjs test/platform.test.cjs test/vault.test.cjs test/review.test.cjs test/models.test.cjs test/ollama.test.cjs",
+    "test": "node --test test/agents.test.cjs test/council.test.cjs test/platform.test.cjs test/vault.test.cjs test/review.test.cjs test/models.test.cjs test/ollama.test.cjs test/projects.test.cjs",
     "check": "node -e \"for (const f of require('fs').readdirSync('engine')) if (f.endsWith('.cjs')) require('child_process').execFileSync(process.execPath, ['--check', 'engine/' + f], { stdio: 'inherit' })\"",
     "dist:linux": "electron-builder --linux --publish never",
     "dist:win": "electron-builder --win --publish never",

@@ -42,6 +42,10 @@ npm install   # once
 npm start     # opens the Rebgent window
 ```
 
+No folder? Leave it empty and type a project name, or none at all: Rebgent uses the folder whose
+name is in the task ("fix the login in units" finds `~/units`), or makes a new one in
+`~/rebgent-projects`. The Build page says which before you start.
+
 Views: **Build** (everyone builds at once, then cross-reviews each other's branches before the merge), **Council** (everyone's opinion, paced), **Memory**
 (Rebgent's own notes app over the shared vault, with links, backlinks and a graph), **Agents**
 (live test, context windows, usage limits, API keys) and **Guide**. While something runs, every
