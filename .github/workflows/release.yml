@@ -1,0 +1,98 @@
+name: installers
+
+# Builds the Windows, macOS and Linux installers on GitHub's own machines.
+# Every push to main builds them (download them from the run's page to try them).
+# Pushing a tag like v0.1.0 also publishes them as a GitHub Release.
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            script: dist:linux
+          - os: windows-latest
+            script: dist:win
+          - os: macos-latest
+            script: dist:mac
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Tools for the .rpm package
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y rpm
+      - run: npm ci
+      - run: npm test
+      - run: npm run ${{ matrix.script }}
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Rebgent-${{ runner.os }}
+          path: |
+            release/*.AppImage
+            release/*.deb
+            release/*.rpm
+            release/*.exe
+            release/*.dmg
+            release/*.zip
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          ls -l dist
+          cat > notes.md <<'EOF'
+          ## Download
+
+          | System | File |
+          | --- | --- |
+          | **Windows** (most PCs) | `Rebgent-…-windows-x64-setup.exe` |
+          | Windows on ARM | `Rebgent-…-windows-arm64-setup.exe` |
+          | **macOS**, Apple chip (M1 and later) | `Rebgent-…-mac-arm64.dmg` |
+          | macOS, Intel | `Rebgent-…-mac-x64.dmg` |
+          | **Linux**, any distro | `Rebgent-…-linux-x86_64.AppImage` (make it executable, then open it) |
+          | Ubuntu, Debian, Mint, Pop!_OS | `Rebgent-…-linux-amd64.deb` |
+          | Fedora, openSUSE, RHEL | `Rebgent-…-linux-x86_64.rpm` |
+
+          These builds are not code-signed yet, so the first launch shows a warning:
+
+          - **Windows:** "Windows protected your PC" → **More info** → **Run anyway**.
+          - **macOS:** open it once, then **System Settings → Privacy & Security → Open Anyway**.
+            Or in Terminal: `xattr -dr com.apple.quarantine /Applications/Rebgent.app`
+
+          Rebgent drives the agents you already have. Install and sign in to any of
+          `claude`, `codex`, `agy` or Ollama first; the **Agents** view shows which ones it found.
+          EOF
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" dist/* --title "Rebgent ${TAG#v}" --notes-file notes.md --repo "$GITHUB_REPOSITORY"
+          fi

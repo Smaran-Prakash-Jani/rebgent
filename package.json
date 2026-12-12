@@ -1,6 +1,6 @@
 {
   "name": "rebgent",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "private": true,
   "description": "Claude Code, Codex, Gemini (Antigravity), local Ollama models and API models working on one project at the same time.",
   "license": "MIT",
@@ -11,13 +11,111 @@
     "start": "electron .",
     "rebgent": "node engine/cli.cjs",
     "test": "node --test test/agents.test.cjs test/council.test.cjs test/platform.test.cjs test/vault.test.cjs test/review.test.cjs",
-    "check": "node -e \"for (const f of require('fs').readdirSync('engine')) if (f.endsWith('.cjs')) require('child_process').execFileSync(process.execPath, ['--check', 'engine/' + f], { stdio: 'inherit' })\""
+    "check": "node -e \"for (const f of require('fs').readdirSync('engine')) if (f.endsWith('.cjs')) require('child_process').execFileSync(process.execPath, ['--check', 'engine/' + f], { stdio: 'inherit' })\"",
+    "dist:linux": "electron-builder --linux --publish never",
+    "dist:win": "electron-builder --win --publish never",
+    "dist:mac": "electron-builder --mac --publish never"
   },
   "engines": {
     "node": ">=20"
   },
   "devDependencies": {
-    "electron": "^45.3.3"
+    "electron": "^45.3.3",
+    "electron-builder": "^26.18.0"
   },
-  "main": "desktop/main.cjs"
+  "main": "desktop/main.cjs",
+  "author": {
+    "name": "Rebgent contributors",
+    "email": "83593594+Smaran-Prakash-Jani@users.noreply.github.com"
+  },
+  "homepage": "https://github.com/Smaran-Prakash-Jani/rebgent",
+  "build": {
+    "appId": "io.github.Smaran_Prakash_Jani.rebgent",
+    "productName": "Rebgent",
+    "copyright": "Copyright © 2026 Rebgent contributors",
+    "directories": {
+      "output": "release",
+      "buildResources": "assets"
+    },
+    "files": [
+      "desktop/**/*",
+      "engine/**/*",
+      "ui/**/*",
+      "docs/HOW-IT-WORKS.md",
+      "assets/icon.png",
+      "package.json",
+      "LICENSE"
+    ],
+    "asar": false,
+    "artifactName": "Rebgent-${version}-${os}-${arch}.${ext}",
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb",
+        "rpm"
+      ],
+      "category": "Development",
+      "icon": "assets/icon.png",
+      "executableName": "rebgent",
+      "synopsis": "Several AI coding agents on one project at once",
+      "maintainer": "Rebgent contributors <83593594+Smaran-Prakash-Jani@users.noreply.github.com>",
+      "syncDesktopName": true
+    },
+    "deb": {
+      "depends": [
+        "git"
+      ]
+    },
+    "rpm": {
+      "depends": [
+        "git"
+      ]
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.png",
+      "signExecutable": false
+    },
+    "nsis": {
+      "artifactName": "Rebgent-${version}-windows-${arch}-setup.${ext}",
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "category": "public.app-category.developer-tools",
+      "icon": "assets/icon.png",
+      "identity": "-",
+      "hardenedRuntime": false
+    },
+    "dmg": {
+      "artifactName": "Rebgent-${version}-mac-${arch}.${ext}"
+    }
+  },
+  "desktopName": "rebgent.desktop"
 }

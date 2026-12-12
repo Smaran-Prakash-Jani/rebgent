@@ -17,7 +17,23 @@ across all tracks.
 | ![A council: blind round, discussion round, one shared answer and each member's sign-off](docs/screenshots/council.png) | ![The Memory view: a project note with the lessons the agents saved](docs/screenshots/memory.png) |
 | Everyone answers alone first, then reads the others and replies in rounds of equal length. One member writes the answer; everyone says whether it represents them. | Rebgent's own notes app over a folder of Markdown notes. Agents read it before they start and write lessons back when they finish. |
 
-## The app
+## Download
+
+Installers for Windows, macOS and Linux are on the
+[Releases page](https://github.com/Smaran-Prakash-Jani/rebgent/releases/latest):
+
+| System | File |
+| --- | --- |
+| Windows | `…-windows-x64-setup.exe` (or `arm64` for Windows on ARM) |
+| macOS | `…-mac-arm64.dmg` for Apple chips, `…-mac-x64.dmg` for Intel |
+| Linux, any distro | `…-linux-x86_64.AppImage` |
+| Ubuntu, Debian | `…-linux-amd64.deb` |
+| Fedora, openSUSE | `…-linux-x86_64.rpm` |
+
+The builds are not code-signed yet. On Windows click **More info → Run anyway**; on macOS
+open it once, then **System Settings → Privacy & Security → Open Anyway**.
+
+## The app from source
 
 ```bash
 git clone https://github.com/Smaran-Prakash-Jani/rebgent
@@ -62,7 +78,9 @@ Options: `--model local=qwen3:8b` · `--ctx local=32768` · `--rounds 2` · `--w
 
 ## Needs
 
-Linux (any distro), Windows or macOS · Node 20+ · git · and whichever agents you want:
-`claude`, `codex`, `agy`, Ollama. `npm test` runs the tests (CI runs them on all three systems).
+Linux (any distro), Windows or macOS · git · and whichever agents you want:
+`claude`, `codex`, `agy`, Ollama. Node 20+ only when you run it from source or the terminal.
+`npm test` runs the tests (CI runs them on all three systems). `npm run dist:linux`,
+`dist:win` or `dist:mac` builds the installers into `release/`.
 
 On Windows use `node engine\cli.cjs …` the same way (PowerShell or cmd).
